@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rompecódigos · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Rompecódigos, juego de lógica: descubre la combinación secreta de colores con las pistas de aciertos. Tres niveles y un modo en el que tú escondes el código y la máquina intenta adivinarlo.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.mm{width:min(94vw,440px);background:#7c2d12;border-radius:24px;padding:12px;display:grid;gap:6px;box-shadow:inset 0 -6px 0 #0003,var(--shadow)}
+.secret{display:flex;gap:8px;justify-content:center;padding:8px;border-radius:14px;background:#0003;margin-bottom:4px}
+.mr{display:grid;grid-template-columns:24px 1fr 44px;gap:8px;align-items:center;padding:5px 8px;border-radius:14px}
+.mr.cur{background:#ffffff1c;box-shadow:inset 0 0 0 2px #fbbf24}
+.mr .n{font:700 13px var(--fb);color:#fed7aa;text-align:center}
+.slots{display:flex;gap:8px;justify-content:center}
+.pg{width:clamp(30px,8.6vw,40px);aspect-ratio:1;border-radius:50%;border:0;padding:0;background:#00000040;box-shadow:inset 0 3px 5px #0006;display:grid;place-items:center;font-size:13px;color:#fff8;cursor:default}
+.pg.c{box-shadow:inset 0 -4px 0 #0003,inset 0 3px 0 #fff5;animation:pp .18s}
+.mr.cur .pg{cursor:pointer}
+@keyframes pp{50%{transform:scale(1.15)}}
+.fb{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.fb.f4{grid-template-columns:repeat(2,1fr)}
+.fb i{width:12px;height:12px;border-radius:50%;background:#00000040}
+.fb i.b{background:#0f172a;box-shadow:0 0 0 2px #fff}
+.fb i.w{background:#fff}
+.pal{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:min(94vw,440px)}
+.pal button{width:52px;height:52px;border-radius:50%;border:3px solid var(--surface);box-shadow:0 0 0 1px var(--line),inset 0 -5px 0 #0003;cursor:pointer;font-size:16px;color:#fffa}
+.legend{display:flex;gap:16px;justify-content:center;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:50%;display:inline-block}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Modo</label><div id="sMode"></div></div>
+  <div class="row" id="rowLvl"><label class="t">Nivel</label><div id="sLvl"></div></div>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="mm" id="mm"></div>
+  <div class="legend"><span><i style="background:#0f172a;box-shadow:0 0 0 2px #fff,0 0 0 3px var(--line)"></i>Color y sitio correctos</span><span><i style="background:#fff;box-shadow:0 0 0 1px var(--line)"></i>Color correcto, sitio equivocado</span></div>
+  <div class="pal" id="pal"></div>
+  <div class="actions"><button class="btn" id="clear" type="button">Borrar fila</button><button class="btn primary" id="check" type="button">Comprobar</button></div>
+  <div class="actions"><button class="btn" id="again" type="button">Nueva partida</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'mastermind',title:'Rompecódigos',steps:[
+ ['Elige el modo','«Tú adivinas»: la máquina esconde una combinación de colores. «La máquina adivina»: tú la escondes y ves cómo la máquina la deduce.'],
+ ['Los niveles','Fácil: 4 huecos, 6 colores, sin colores repetidos. Medio: 4 huecos, 6 colores, que se pueden repetir. Difícil: 5 huecos, 8 colores, con repeticiones.'],
+ ['Haz tu intento','Toca los colores de abajo para rellenar la fila marcada (cada color lleva además un símbolo, por si cuesta distinguirlos). Toca un hueco para vaciarlo. Después, pulsa «Comprobar».'],
+ ['Lee las pistas','A la derecha de cada fila aparecen bolitas: una negra por cada color en su sitio correcto y una blanca por cada color que está en la combinación pero en otro sitio. No te dicen cuál es cuál.'],
+ ['Descifra el código','Tienes 10 intentos (12 en difícil). Cuantos menos uses, mejor: se guarda tu récord por nivel.']]});
+const COLS=['#f43f5e','#3b82f6','#fbbf24','#22c55e','#f8fafc','#a855f7','#f97316','#14b8a6'];
+const SYM=['●','▲','■','◆','★','✚','♥','☾'];
+const LV={1:{p:4,c:6,rep:false,t:10,n:'Fácil'},2:{p:4,c:6,rep:true,t:10,n:'Medio'},3:{p:5,c:8,rep:true,t:12,n:'Difícil'}};
+const pref=S.store.get('mm',{m:'tu',l:'2'});
+const sMode=S.seg($('sMode'),[{v:'tu',l:'Tú adivinas'},{v:'cpu',l:'La máquina adivina'}],pref.m,v=>$('rowLvl').classList.toggle('hidden',v!=='tu'));
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);$('rowLvl').classList.toggle('hidden',pref.m!=='tu');
+let cfg,L,secret,rows,cur,done,phase;
+$('go').onclick=()=>{cfg={m:sMode.get(),l:sMode.get()==='tu'?sLvl.get():'2'};S.store.set('mm',{m:cfg.m,l:sLvl.get()});$('setup').classList.add('hidden');$('play').classList.remove('hidden');newGame()};
+$('opts').onclick=()=>{phase='off';$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('again').onclick=()=>newGame();
+$('clear').onclick=()=>{if(phase==='input'||phase==='hide'){cur=[];S.sound('tap');draw()}};
+$('check').onclick=()=>submit();
+function score(g,s){let b=0,w=0;const a=[],c=[];for(let i=0;i<g.length;i++){if(g[i]===s[i])b++;else{a.push(g[i]);c.push(s[i])}}for(const x of a){const k=c.indexOf(x);if(k>=0){w++;c.splice(k,1)}}return [b,w]}
+function newGame(){L=LV[cfg.l];rows=[];cur=[];done=false;
+ if(cfg.m==='tu'){const pool=[...Array(L.c).keys()];secret=L.rep?Array.from({length:L.p},()=>Math.random()*L.c|0):S.shuffle(pool).slice(0,L.p);phase='input';$('status').textContent='Descubre la combinación secreta'}
+ else{secret=null;phase='hide';$('status').textContent='Elige la combinación secreta que tendrá que adivinar la máquina'}
+ $('pal').innerHTML=COLS.slice(0,L.c).map((c,i)=>`<button type="button" data-c="${i}" style="background:${c};color:${i===4?'#0006':'#fffa'}" aria-label="Color ${i+1}">${SYM[i]}</button>`).join('');
+ $('pal').querySelectorAll('button').forEach(b=>b.onclick=()=>add(+b.dataset.c));draw()}
+const peg=(c,i,click)=>c==null?`<button type="button" class="pg" ${click?`data-k="${i}"`:'tabindex="-1"'} aria-label="Hueco vacío"></button>`:`<button type="button" class="pg c" ${click?`data-k="${i}"`:'tabindex="-1"'} style="background:${COLS[c]};color:${c===4?'#0006':'#fffa'}">${SYM[c]}</button>`;
+function draw(){const showSecret=done||(cfg.m==='cpu'&&secret);let h=`<div class="secret" aria-label="Combinación secreta">${Array.from({length:L.p},(_,i)=>showSecret?peg(secret[i]):phase==='hide'?peg(cur[i],i,true):`<span class="pg" style="background:#0006">?</span>`).join('')}</div>`;
+ for(let r=0;r<L.t;r++){const row=rows[r];const isCur=!done&&r===rows.length&&phase==='input';
+  h+=`<div class="mr${isCur?' cur':''}"><span class="n">${r+1}</span><div class="slots">${Array.from({length:L.p},(_,i)=>peg(row?row.g[i]:isCur?cur[i]:null,i,isCur)).join('')}</div><div class="fb${L.p===4?' f4':''}">${row?[...'b'.repeat(row.s[0]),...'w'.repeat(row.s[1])].concat(Array(L.p-row.s[0]-row.s[1]).fill('')).map(x=>`<i class="${x}"></i>`).join(''):Array(L.p).fill('<i></i>').join('')}</div></div>`}
+ $('mm').innerHTML=h;$('mm').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=+b.dataset.k;if(cur[k]!=null){cur[k]=null;S.sound('tap');draw()}});
+ const inp=phase==='input'||phase==='hide';$('pal').classList.toggle('hidden',!inp);$('clear').parentElement.classList.toggle('hidden',!inp);
+ $('check').textContent=phase==='hide'?'Esconder y que adivine':'Comprobar'}
+function add(c){if(!(phase==='input'||phase==='hide'))return;const i=Array.from({length:L.p},(_,k)=>k).find(k=>cur[k]==null);if(i==null)return;
+ if(cfg.m==='tu'&&!L.rep&&cur.includes(c)){S.toast('En el nivel fácil no se repiten colores');return}cur[i]=c;S.sound('pop');draw()}
+function submit(){if(!(phase==='input'||phase==='hide'))return;if(Array.from({length:L.p},(_,k)=>cur[k]).some(x=>x==null)){S.toast('Rellena todos los huecos');S.sound('error');return}
+ if(phase==='hide'){secret=cur.slice(0,L.p);cur=[];phase='cpu';$('status').textContent='La máquina está pensando…';draw();cpuPlay();return}
+ const g=cur.slice(0,L.p);const s=score(g,secret);rows.push({g,s});cur=[];S.sound('flip');
+ if(s[0]===L.p)return finish(true);if(rows.length>=L.t)return finish(false);draw()}
+async function cpuPlay(){let all=[];const rec=(a)=>{if(a.length===L.p){all.push(a);return}for(let c=0;c<L.c;c++)rec([...a,c])};rec([]);
+ let cand=all;while(phase==='cpu'){const g=rows.length===0?[0,0,1,1]:cand[Math.random()*cand.length|0];await S.wait(rows.length?900:500);if(phase!=='cpu')return;
+  const s=score(g,secret);rows.push({g,s});S.sound('flip');$('status').textContent=`Intento ${rows.length}: quedan ${cand.length} combinaciones posibles`;draw();
+  if(s[0]===L.p){await S.wait(500);phase='end';done=true;draw();S.stat('mastermind-cpu','loss');S.result({title:'¡La máquina lo ha descifrado!',big:rows.length+' intentos',sub:'Prueba con una combinación más retorcida.',again:newGame,menu:()=>$('opts').click()});return}
+  if(rows.length>=L.t){phase='end';done=true;draw();S.result({title:'¡La máquina no lo ha logrado!',big:'Ganas tú',sub:'Tu código ha resistido 10 intentos.',win:true,again:newGame,menu:()=>$('opts').click()});return}
+  cand=cand.filter(c=>{const t=score(g,c);return t[0]===s[0]&&t[1]===s[1]})}}
+function finish(win){done=true;phase='end';draw();$('status').textContent=win?'¡Código descifrado!':'Se acabaron los intentos';
+ let sub='';if(win){const r=S.record('rompe-'+cfg.l,rows.length,'low');sub=r.isNew?'¡Nuevo récord en este nivel!':'Récord: '+r.best+' intentos'}else sub='La combinación secreta está arriba.';S.stat('mastermind',win?'win':'loss');
+ setTimeout(()=>S.result({title:win?'¡Lo has descifrado!':'¡Casi!',big:win?rows.length+' intentos':'Sin intentos',sub,win,lose:!win,again:newGame,menu:()=>$('opts').click()}),500)}
+document.addEventListener('keydown',e=>{if($('play').classList.contains('hidden')||document.querySelector('.modal'))return;const n=+e.key;if(n>=1&&n<=L.c)add(n-1);else if(e.key==='Enter')submit();else if(e.key==='Backspace'){const i=[...Array(L.p).keys()].reverse().find(k=>cur[k]!=null);if(i!=null){cur[i]=null;draw()}}});
+}
+</script>
+</body>
+</html>

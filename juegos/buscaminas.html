@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Buscaminas · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Buscaminas clásico en tres niveles (principiante, intermedio y experto) con modo sin adivinar, en el que todos los tableros se resuelven con lógica. Banderas con clic derecho, pulsación larga o modo bandera, cronómetro y récords.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.mf{max-width:100%;overflow:auto;padding:4px;border-radius:var(--r2)}
+.grid{display:grid;gap:3px;background:light-dark(#94a3b8,#0b1220);padding:8px;border-radius:18px;width:max-content;margin:0 auto;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.m{width:var(--s);height:var(--s);border:0;border-radius:6px;padding:0;display:grid;place-items:center;font:700 calc(var(--s)*.55) var(--fd);cursor:pointer;background:light-dark(#e2e8f0,#334155);box-shadow:inset 0 -3px 0 light-dark(#b8c3d1,#1e293b);color:var(--ink)}
+.m:hover:not(.o){background:light-dark(#f1f5f9,#3d4c66)}
+.m.o{background:light-dark(#f8fafc,#172033);box-shadow:none;cursor:default}
+.m.o.n{cursor:pointer}
+.m.boom{background:#f43f5e!important}
+.m.bad{background:var(--amber-soft)!important}
+.m svg{width:70%;height:70%}
+.m.o{animation:rv .18s}
+@keyframes rv{from{transform:scale(.7)}}
+.n1{color:#2563eb}.n2{color:#16a34a}.n3{color:#e11d48}.n4{color:#7c3aed}.n5{color:#b45309}.n6{color:#0891b2}.n7{color:#0f172a}.n8{color:#64748b}
+:root[data-theme=dark] .n1,:root:not([data-theme=light]) .n1{color:light-dark(#2563eb,#60a5fa)}
+.n2{color:light-dark(#16a34a,#4ade80)}.n3{color:light-dark(#e11d48,#fb7185)}.n4{color:light-dark(#7c3aed,#a78bfa)}.n7{color:light-dark(#0f172a,#e2e8f0)}
+.face{width:54px;height:54px;border-radius:16px;border:1px solid var(--line);background:var(--surface);cursor:pointer;display:grid;place-items:center}
+.face svg{width:36px;height:36px}
+.fm{min-height:42px;border-radius:999px;border:1px solid var(--line);background:var(--surface);padding:0 14px;font:600 14px var(--fb);display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--ink)}
+.fm.on{background:#f43f5e;border-color:#f43f5e;color:#fff}
+.fm svg{width:20px;height:20px}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Nivel</label><div id="sLvl"></div></div>
+  <div class="row"><label class="t">Modo</label><div id="sMode"></div></div>
+  <p id="recs" style="margin:0;color:var(--muted);font-size:14px"></p>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud" style="align-items:center"><span class="chip">Minas <b id="left">0</b></span><button class="face" id="face" type="button" aria-label="Nueva partida"></button><span class="chip">Tiempo <b id="time">0:00</b></span></div>
+  <div class="actions"><button class="fm" id="flagMode" type="button" aria-pressed="false"></button></div>
+  <div class="mf"><div class="grid" id="grid"></div></div>
+  <div class="actions"><button class="btn" id="again" type="button">Nueva partida</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'buscaminas',title:'Buscaminas',steps:[
+ ['Elige nivel y modo','Principiante (9×9, 10 minas), intermedio (16×16, 40) o experto (16×30, 99). En el modo «sin adivinar», el tablero siempre se resuelve con lógica, sin jugársela a suertes.'],
+ ['Destapa una casilla','Toca cualquier casilla para empezar. La primera nunca tiene mina y abre una zona despejada.'],
+ ['Lee los números','Cada número indica cuántas minas tocan esa casilla, contando las 8 de alrededor (también en diagonal).'],
+ ['Marca las minas con banderas','En el ordenador, con el clic derecho. En el móvil, mantén pulsada la casilla o activa el botón «Modo bandera» para que cada toque ponga o quite una bandera.'],
+ ['Truco para ir rápido','Si tocas un número que ya tiene a su alrededor tantas banderas como indica, se destapan de golpe el resto de sus vecinas.'],
+ ['Gana despejando todo','Ganas al destapar todas las casillas sin mina. Si pisas una mina, pierdes. Tus mejores tiempos quedan guardados.']]});
+const LV={1:{r:9,c:9,m:10,n:'Principiante'},2:{r:16,c:16,m:40,n:'Intermedio'},3:{r:16,c:30,m:99,n:'Experto'}};
+const pref=S.store.get('bm',{l:'1',m:'clasico'});
+const recTxt=()=>{const l=sLvl.get(),m=sMode.get(),r=S.getRecord(`buscaminas-${l}-${m}`);$('recs').textContent=r!=null?`Tu récord en este nivel y modo: ${S.fmtTime(r)}`:'Aún no tienes récord en este nivel y modo.'};
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Principiante',s:'9×9 · 10'},{v:'2',l:'Intermedio',s:'16×16 · 40'},{v:'3',l:'Experto',s:'16×30 · 99'}],pref.l,recTxt);
+const sMode=S.seg($('sMode'),[{v:'clasico',l:'Clásico'},{v:'logica',l:'Sin adivinar',s:'siempre con lógica'}],pref.m,recTxt);recTxt();
+const MINE='<svg viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2.5v19M2.5 12h19M5.3 5.3l13.4 13.4M18.7 5.3 5.3 18.7"/></g><circle cx="12" cy="12" r="6.3" fill="currentColor"/><circle cx="9.8" cy="9.8" r="1.6" fill="#fff"/></svg>';
+const FLAG='<svg viewBox="0 0 24 24"><path d="M6 21V3.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6.5 4h10.5l-2.6 4 2.6 4H6.5z" fill="#f43f5e"/></svg>';
+const FACE={ok:'<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#fbbf24"/><circle cx="14" cy="16" r="2.4" fill="#0f172a"/><circle cx="26" cy="16" r="2.4" fill="#0f172a"/><path d="M13 24q7 6 14 0" stroke="#0f172a" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>',
+ win:'<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#fbbf24"/><path d="M8 15h24v3q-1 4-5 4t-5-4h-4q-1 4-5 4t-5-4z" fill="#0f172a"/><path d="M13 26q7 5 14 0" stroke="#0f172a" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>',
+ lose:'<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#fbbf24"/><path d="M11 13l6 6m0-6-6 6M23 13l6 6m0-6-6 6" stroke="#0f172a" stroke-width="2.4" stroke-linecap="round"/><circle cx="20" cy="28" r="3.6" fill="#0f172a"/></svg>'};
+let cfg,R,C,M,mine,cnt,state,started,over,t0,timer,flagMode=false,revealedN;
+$('go').onclick=()=>{cfg={l:sLvl.get(),m:sMode.get()};S.store.set('bm',cfg);$('setup').classList.add('hidden');$('play').classList.remove('hidden');newGame()};
+$('opts').onclick=()=>{clearInterval(timer);recTxt();$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('again').onclick=$('face').onclick=()=>newGame();
+const setFM=v=>{flagMode=v;const b=$('flagMode');b.classList.toggle('on',v);b.setAttribute('aria-pressed',v);b.innerHTML=FLAG+(v?'Modo bandera: activado':'Modo bandera')};
+$('flagMode').onclick=()=>{S.sound('tap');setFM(!flagMode)};setFM(false);
+const nb=i=>{const r=i/C|0,c=i%C,a=[];for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){if(!dr&&!dc)continue;const rr=r+dr,cc=c+dc;if(rr>=0&&rr<R&&cc>=0&&cc<C)a.push(rr*C+cc)}return a};
+
+function newGame(){clearInterval(timer);const L=LV[cfg.l];R=L.r;C=L.c;M=L.m;
+ if(cfg.l==='3'&&innerWidth<innerHeight&&innerWidth<760){R=30;C=16}
+ mine=new Uint8Array(R*C);cnt=new Uint8Array(R*C);state=new Uint8Array(R*C);started=false;over=false;revealedN=0;
+ $('time').textContent='0:00';$('face').innerHTML=FACE.ok;build();updLeft()}
+function layout(first,rand){mine.fill(0);const ban=new Set([first,...nb(first)]);const cells=[];for(let i=0;i<R*C;i++)if(!ban.has(i))cells.push(i);S.shuffle(cells,rand);for(let k=0;k<M;k++)mine[cells[k]]=1;
+ for(let i=0;i<R*C;i++){let k=0;for(const j of nb(i))k+=mine[j];cnt[i]=k}}
+function solvable(first){const s=new Uint8Array(R*C);let open=0;const stack=[];
+ const rev=i=>{stack.push(i);while(stack.length){const k=stack.pop();if(s[k])continue;s[k]=1;open++;if(!cnt[k])for(const j of nb(k))if(!s[j])stack.push(j)}};
+ rev(first);const goal=R*C-M;let prog=true;
+ while(prog&&open<goal){prog=false;const nums=[];
+  for(let i=0;i<R*C;i++){if(s[i]!==1||!cnt[i])continue;const U=[];let F=0;for(const j of nb(i)){if(s[j]===0)U.push(j);else if(s[j]===2)F++}if(!U.length)continue;
+   const need=cnt[i]-F;if(need===0){U.forEach(rev);prog=true}else if(need===U.length){U.forEach(j=>s[j]=2);prog=true}else nums.push({U,need})}
+  if(prog)continue;
+  for(let a=0;a<nums.length&&!prog;a++)for(let b=0;b<nums.length&&!prog;b++){if(a===b)continue;const A=nums[a],B=nums[b];if(A.U.length>=B.U.length)continue;
+   if(!A.U.every(x=>B.U.includes(x)))continue;const D=B.U.filter(x=>!A.U.includes(x));if(!D.length)continue;const dn=B.need-A.need;
+   if(dn===0){D.forEach(x=>{if(s[x]===0)rev(x)});prog=true}else if(dn===D.length){D.forEach(x=>s[x]=2);prog=true}}
+  if(!prog){let unk=0,fl=0;for(let i=0;i<R*C;i++){if(s[i]===0)unk++;else if(s[i]===2)fl++}if(unk&&M-fl===unk){for(let i=0;i<R*C;i++)if(s[i]===0)s[i]=2;prog=true}else if(unk&&M-fl===0){for(let i=0;i<R*C;i++)if(s[i]===0)rev(i);prog=true}}}
+ return open>=goal}
+function start(first){if(cfg.m==='logica'){const t=performance.now();let ok=false,tries=0;while(!ok&&performance.now()-t<2500){layout(first);ok=solvable(first);tries++}if(!ok)S.toast('No ha salido un tablero 100 % lógico a tiempo; este puede pedir alguna suposición')}else layout(first);
+ started=true;t0=Date.now();timer=setInterval(()=>{$('time').textContent=S.fmtTime((Date.now()-t0)/1000)},250)}
+
+function build(){const g=$('grid');const avail=Math.min(innerWidth-36,1100);const s=Math.max(24,Math.min(42,Math.floor((avail-16)/C)-3));
+ g.style.setProperty('--s',s+'px');g.style.gridTemplateColumns=`repeat(${C},var(--s))`;
+ g.innerHTML=Array.from({length:R*C},(_,i)=>`<button type="button" class="m" data-i="${i}" aria-label="Casilla"></button>`).join('')}
+function cell(i){return $('grid').children[i]}
+function paint(i){const e=cell(i),v=state[i];e.className='m';e.innerHTML='';
+ if(v===1){e.classList.add('o');if(cnt[i]){e.classList.add('n','n'+cnt[i]);e.textContent=cnt[i]}e.setAttribute('aria-label',cnt[i]?cnt[i]+' minas alrededor':'Vacía')}
+ else if(v===2){e.innerHTML=FLAG;e.setAttribute('aria-label','Bandera')}else e.setAttribute('aria-label','Casilla tapada')}
+function updLeft(){let f=0;for(let i=0;i<R*C;i++)if(state[i]===2)f++;$('left').textContent=M-f}
+function reveal(i){if(state[i])return;if(mine[i])return lose(i);const st=[i];let n=0;
+ while(st.length){const k=st.pop();if(state[k])continue;if(state[k]===2)continue;state[k]=1;revealedN++;n++;paint(k);if(!cnt[k])for(const j of nb(k))if(!state[j])st.push(j)}
+ S.sound(n>3?'pop':'tap');if(revealedN===R*C-M)win()}
+function act(i,flag){if(over)return;
+ if(!started){if(flag)return;start(i)}
+ if(state[i]===1){if(!cnt[i])return;const ns=nb(i),f=ns.filter(j=>state[j]===2).length;if(f===cnt[i])for(const j of ns){if(over)break;if(state[j]===0)reveal(j)}return}
+ if(flag){state[i]=state[i]===2?0:2;paint(i);updLeft();S.sound('flip');S.vibrate(15);return}
+ if(state[i]===2)return;reveal(i)}
+function lose(i){over=true;clearInterval(timer);S.sound('boom');S.vibrate([60,40,120]);$('face').innerHTML=FACE.lose;
+ for(let k=0;k<R*C;k++){if(mine[k]&&state[k]!==2){const e=cell(k);e.className='m o'+(k===i?' boom':'');e.innerHTML=MINE}else if(!mine[k]&&state[k]===2)cell(k).classList.add('bad')}
+ S.stat('buscaminas','loss');
+ setTimeout(()=>S.result({title:'¡Boom!',big:'Has pisado una mina',sub:'Las minas ya están a la vista. Las banderas mal puestas salen en amarillo.',lose:true,again:newGame,menu:()=>$('opts').click()}),900)}
+function win(){over=true;clearInterval(timer);const t=Math.round((Date.now()-t0)/10)/100;$('face').innerHTML=FACE.win;
+ for(let k=0;k<R*C;k++)if(mine[k]){state[k]=2;paint(k)}updLeft();S.stat('buscaminas','win');
+ const rec=S.record(`buscaminas-${cfg.l}-${cfg.m}`,Math.round(t),'low');
+ setTimeout(()=>S.result({title:'¡Campo despejado!',big:S.fmtTime(t),sub:rec.isNew?'¡Nuevo récord en este nivel!':`Tu récord: ${S.fmtTime(rec.best)}`,win:true,again:newGame,menu:()=>$('opts').click()}),400)}
+
+const g=$('grid');let lp=null,lpFired=false;
+g.addEventListener('contextmenu',e=>{e.preventDefault();const b=e.target.closest('.m');if(b&&!lpFired)act(+b.dataset.i,true)});
+g.addEventListener('pointerdown',e=>{const b=e.target.closest('.m');if(!b||e.button===2)return;lpFired=false;if(e.pointerType!=='mouse'){clearTimeout(lp);lp=setTimeout(()=>{lpFired=true;act(+b.dataset.i,!flagMode)},380)}});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>g.addEventListener(ev,()=>clearTimeout(lp)));
+g.addEventListener('click',e=>{const b=e.target.closest('.m');if(!b)return;if(lpFired){lpFired=false;return}act(+b.dataset.i,flagMode)});
+addEventListener('resize',()=>{if(!R)return;const avail=Math.min(innerWidth-36,1100);g.style.setProperty('--s',Math.max(24,Math.min(42,Math.floor((avail-16)/C)-3))+'px')});
+}
+</script>
+</body>
+</html>

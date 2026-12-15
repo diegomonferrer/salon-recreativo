@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sudoku · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Sudoku de 9×9 con cuatro niveles y reto diario: rellena cada fila, columna y bloque con los números del 1 al 9. Incluye notas a lápiz, pistas, deshacer, aviso de errores, resaltado de números y partida guardada automáticamente.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.sk{width:min(94vw,480px);display:grid;grid-template-columns:repeat(9,1fr);background:var(--ink);gap:1px;border:3px solid var(--ink);border-radius:14px;overflow:hidden;user-select:none}
+.sc{aspect-ratio:1;background:var(--surface);display:grid;place-items:center;font:600 clamp(18px,5.4vw,28px) var(--fd);cursor:pointer;position:relative;color:var(--blue)}
+.sc.g{color:var(--ink)}
+.sc.c3{box-shadow:inset -2px 0 0 var(--ink)}.sc.r3{box-shadow:inset 0 -2px 0 var(--ink)}.sc.c3.r3{box-shadow:inset -2px -2px 0 var(--ink)}
+.sc.h{background:light-dark(#e8eef6,#18233a)}
+.sc.same{background:light-dark(#c7ecff,#123047)}
+.sc.sel{background:light-dark(#9fdcd5,#0f4b47)}
+.sc.err{color:var(--rose);background:var(--rose-soft)}
+.sc.flash{animation:fl .5s}
+@keyframes fl{50%{background:var(--amber-soft)}}
+.nt{position:absolute;inset:2px;display:grid;grid-template-columns:repeat(3,1fr);font:600 clamp(8px,2.2vw,12px) var(--fb);color:var(--muted);text-align:center;line-height:1}
+.nt span{display:grid;place-items:center}
+.nt span.hl{color:var(--teal-ink);font-weight:800}
+.np{display:grid;grid-template-columns:repeat(9,1fr);gap:5px;width:min(94vw,480px)}
+.np button{min-height:58px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font:700 24px var(--fd);cursor:pointer;color:var(--ink);display:grid;place-items:center;padding:4px 0;line-height:1}
+.np button small{font:600 11px var(--fb);color:var(--muted)}
+.np button.done{opacity:.3}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:min(94vw,480px)}
+.tools button{min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font:600 13px var(--fb);cursor:pointer;color:var(--ink);display:grid;place-items:center;gap:2px;padding:4px}
+.tools button svg{width:20px;height:20px}
+.tools button.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.tg{display:flex;gap:10px;align-items:center;font:600 14px var(--fb);cursor:pointer}
+.tg input{width:20px;height:20px;accent-color:var(--teal)}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Modo</label><div id="sMode"></div></div>
+  <div class="row" id="rowLvl"><label class="t">Nivel</label><div id="sLvl"></div></div>
+  <label class="tg"><input type="checkbox" id="errs" checked> Avisarme al momento si un número está mal</label>
+  <p id="recs" style="margin:0;color:var(--muted);font-size:14px"></p>
+  <div class="actions" style="justify-content:flex-start"><button class="btn primary big" id="go" type="button">Empezar a jugar</button><button class="btn big hidden" id="resume" type="button">Continuar la partida guardada</button></div>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip" id="lvlChip"></span><span class="chip">Errores <b id="mist">0</b></span><span class="chip">Tiempo <b id="time">0:00</b></span></div>
+  <div class="sk" id="sk" role="grid" aria-label="Tablero de sudoku"></div>
+  <div class="tools" id="tools"></div>
+  <div class="np" id="np"></div>
+  <div class="actions"><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'sudoku',title:'Sudoku',steps:[
+ ['Elige modo y nivel','Libre: un sudoku nuevo del nivel que elijas (fácil, medio, difícil o experto). Reto diario: el mismo sudoku de nivel medio para todos ese día. Todos tienen una única solución.'],
+ ['El objetivo','Rellena las casillas vacías para que cada fila, cada columna y cada bloque de 3×3 tengan los números del 1 al 9, sin repetir ninguno.'],
+ ['Cómo escribir un número','Toca una casilla y después un número del teclado de abajo (o escríbelo con el teclado del ordenador; muévete con las flechas). Al elegir un número se resaltan todos los iguales para que veas dónde no puede ir.'],
+ ['Notas a lápiz','Activa «Notas» para apuntar en pequeño los números posibles de una casilla. Al escribir un número definitivo, se borra solo de las notas de su fila, columna y bloque. En el teclado, la tecla N activa o desactiva las notas.'],
+ ['Ayudas','«Deshacer» vuelve atrás; «Borrar» vacía la casilla; «Pista» escribe el número correcto en la casilla elegida (o en una al azar). Si activas el aviso de errores, los números incorrectos salen en rojo.'],
+ ['Tu partida se guarda sola','Si sales, al volver podrás continuar donde lo dejaste. Tus mejores tiempos por nivel quedan como récord.']]});
+const LV={1:{n:'Fácil',c:42},2:{n:'Medio',c:34},3:{n:'Difícil',c:28},4:{n:'Experto',c:24}};
+const pref=S.store.get('sdk',{m:'libre',l:'2',e:true});
+const recTxt=()=>{const l=sMode.get()==='diario'?'2':sLvl.get();const r=S.getRecord('sudoku-'+l);$('recs').textContent=r!=null?`Tu récord en nivel ${LV[l].n.toLowerCase()}: ${S.fmtTime(r)}`:''};
+const sMode=S.seg($('sMode'),[{v:'libre',l:'Libre'},{v:'diario',l:'Reto diario'}],pref.m,v=>{$('rowLvl').classList.toggle('hidden',v==='diario');recTxt()});
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'},{v:'4',l:'Experto'}],pref.l,recTxt);
+$('rowLvl').classList.toggle('hidden',pref.m==='diario');$('errs').checked=pref.e!==false;recTxt();
+/* ---------- generador ---------- */
+const ROW=i=>i/9|0,COL=i=>i%9,BOX=i=>(ROW(i)/3|0)*3+(COL(i)/3|0);
+const PEERS=Array.from({length:81},(_,i)=>{const s=new Set();for(let j=0;j<81;j++)if(j!==i&&(ROW(j)===ROW(i)||COL(j)===COL(i)||BOX(j)===BOX(i)))s.add(j);return [...s]});
+function count(g,limit){const r=new Uint16Array(9),c=new Uint16Array(9),b=new Uint16Array(9);for(let i=0;i<81;i++)if(g[i]){const m=1<<g[i];r[ROW(i)]|=m;c[COL(i)]|=m;b[BOX(i)]|=m}
+ let n=0;const a=g.slice();(function rec(){if(n>=limit)return;let best=-1,bm=0,bc=10;for(let i=0;i<81;i++)if(!a[i]){const m=~(r[ROW(i)]|c[COL(i)]|b[BOX(i)])&0x3FE;let k=0,x=m;while(x){x&=x-1;k++}if(k<bc){bc=k;best=i;bm=m;if(k<=1)break}}
+  if(best<0){n++;return}if(!bc)return;for(let d=1;d<=9;d++)if(bm&(1<<d)){const m=1<<d,R=ROW(best),C=COL(best),B=BOX(best);a[best]=d;r[R]|=m;c[C]|=m;b[B]|=m;rec();r[R]^=m;c[C]^=m;b[B]^=m;a[best]=0;if(n>=limit)return}})();return n}
+function full(rand){const a=Array(81).fill(0);(function rec(i){if(i===81)return true;const ds=S.shuffle([1,2,3,4,5,6,7,8,9],rand);for(const d of ds){if(PEERS[i].some(j=>a[j]===d))continue;a[i]=d;if(rec(i+1))return true}a[i]=0;return false})(0);return a}
+function make(lvl,rand){const sol=full(rand),p=sol.slice();const order=S.shuffle([...Array(81).keys()],rand);let filled=81;const target=LV[lvl].c;
+ for(const i of order){if(filled<=target)break;const v=p[i];p[i]=0;if(count(p,2)!==1)p[i]=v;else filled--}return {p,sol}}
+/* ---------- estado ---------- */
+let G=null,sel=-1,notesMode=false,timer;
+const save=()=>S.store.set('sdk-game',G);
+function newGame(){const m=sMode.get(),l=m==='diario'?'2':sLvl.get();const rand=m==='diario'?S.rng(S.daySeed()*7+3):Math.random;
+ const {p,sol}=make(l,rand);G={m,l,day:m==='diario'?S.today():null,p,sol,v:p.slice(),notes:Array.from({length:81},()=>[]),mist:0,t:0,hist:[],done:false,err:$('errs').checked};start()}
+function start(){S.store.set('sdk',{m:sMode.get(),l:sLvl.get(),e:$('errs').checked});$('setup').classList.add('hidden');$('play').classList.remove('hidden');sel=G.v.findIndex(x=>!x);notesMode=false;
+ $('lvlChip').textContent=G.m==='diario'?'Reto diario':LV[G.l].n;clearInterval(timer);let last=Date.now();timer=setInterval(()=>{if(G.done||document.hidden){last=Date.now();return}G.t+=(Date.now()-last)/1000;last=Date.now();$('time').textContent=S.fmtTime(G.t);if((G.t|0)%5===0)save()},500);
+ build();draw()}
+$('go').onclick=()=>{const g=S.store.get('sdk-game',null);if(g&&!g.done&&g.v.some((x,i)=>x&&!g.p[i])){S.modal({title:'¿Empezar otro sudoku?',html:'<p>Tienes una partida a medias. Si empiezas otra, se perderá.</p>',buttons:[{label:'Continuar la guardada',onClick:()=>{G=g;start()}},{label:'Empezar otro',primary:true,onClick:newGame}]})}else newGame()};
+$('resume').onclick=()=>{G=S.store.get('sdk-game',null);if(G)start()};
+const sv=S.store.get('sdk-game',null);if(sv&&!sv.done&&!(sv.m==='diario'&&sv.day!==S.today()))$('resume').classList.remove('hidden');
+$('opts').onclick=()=>{clearInterval(timer);if(G)save();$('play').classList.add('hidden');$('setup').classList.remove('hidden');const s=S.store.get('sdk-game',null);$('resume').classList.toggle('hidden',!(s&&!s.done));recTxt()};
+function build(){$('sk').innerHTML=Array.from({length:81},(_,i)=>`<div class="sc${COL(i)===2||COL(i)===5?' c3':''}${ROW(i)===2||ROW(i)===5?' r3':''}" data-i="${i}" role="gridcell"></div>`).join('');
+ $('sk').querySelectorAll('.sc').forEach(c=>c.onclick=()=>{sel=+c.dataset.i;S.sound('tap');draw()});
+ $('tools').innerHTML=[['undo','Deshacer',S.IC.undo],['erase','Borrar','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20H9L4 15l9-10 7 7-6 7"/></svg>'],['notes','Notas','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>'],['hint','Pista','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>']].map(([k,l,ic])=>`<button type="button" data-k="${k}">${ic}${l}</button>`).join('');
+ $('tools').querySelectorAll('button').forEach(b=>b.onclick=()=>tool(b.dataset.k));
+ $('np').innerHTML=[1,2,3,4,5,6,7,8,9].map(d=>`<button type="button" data-d="${d}">${d}<small></small></button>`).join('');
+ $('np').querySelectorAll('button').forEach(b=>b.onclick=()=>input(+b.dataset.d))}
+function draw(){const cells=$('sk').children,sv=sel>=0?G.v[sel]:0;
+ for(let i=0;i<81;i++){const e=cells[i],v=G.v[i];e.className='sc'+(COL(i)===2||COL(i)===5?' c3':'')+(ROW(i)===2||ROW(i)===5?' r3':'')+(G.p[i]?' g':'');
+  if(sel>=0&&(ROW(i)===ROW(sel)||COL(i)===COL(sel)||BOX(i)===BOX(sel)))e.classList.add('h');if(sv&&v===sv)e.classList.add('same');if(i===sel)e.classList.add('sel');
+  if(v&&!G.p[i]&&G.err&&v!==G.sol[i])e.classList.add('err');
+  if(v)e.textContent=v;else e.innerHTML=G.notes[i].length?`<div class="nt">${[1,2,3,4,5,6,7,8,9].map(d=>`<span class="${sv===d?'hl':''}">${G.notes[i].includes(d)?d:''}</span>`).join('')}</div>`:'';
+  e.setAttribute('aria-label',`Fila ${ROW(i)+1}, columna ${COL(i)+1}: ${v||'vacía'}`)}
+ const cnt=Array(10).fill(0);G.v.forEach(v=>cnt[v]++);$('np').querySelectorAll('button').forEach(b=>{const d=+b.dataset.d;b.classList.toggle('done',cnt[d]>=9);b.querySelector('small').textContent=9-cnt[d]>0?9-cnt[d]:''});
+ $('tools').querySelector('[data-k="notes"]').classList.toggle('on',notesMode);$('mist').textContent=G.mist;$('time').textContent=S.fmtTime(G.t)}
+function push(){G.hist.push({v:G.v.slice(),n:G.notes.map(a=>a.slice())});if(G.hist.length>200)G.hist.shift()}
+function input(d){if(G.done||sel<0||G.p[sel])return;
+ if(notesMode){if(G.v[sel])return;push();const a=G.notes[sel];const k=a.indexOf(d);if(k>=0)a.splice(k,1);else a.push(d);S.sound('tap')}
+ else{if(G.v[sel]===d)return;push();G.v[sel]=d;G.notes[sel]=[];
+  if(d!==G.sol[sel]){if(G.err){G.mist++;S.sound('error');S.vibrate(40)}else S.sound('tap')}else{S.sound('pop');for(const j of PEERS[sel]){const k=G.notes[j].indexOf(d);if(k>=0)G.notes[j].splice(k,1)}checkUnits(sel)}}
+ draw();save();if(G.v.every((v,i)=>v===G.sol[i]))win()}
+function checkUnits(i){const units=[[...Array(9).keys()].map(k=>ROW(i)*9+k),[...Array(9).keys()].map(k=>k*9+COL(i)),[...Array(81).keys()].filter(k=>BOX(k)===BOX(i))];
+ units.forEach(u=>{if(u.every(k=>G.v[k]===G.sol[k]))setTimeout(()=>u.forEach(k=>{const e=$('sk').children[k];e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash')}),20)})}
+function tool(k){if(G.done)return;S.sound('tap');
+ if(k==='notes'){notesMode=!notesMode;draw()}
+ else if(k==='undo'){const h=G.hist.pop();if(h){G.v=h.v;G.notes=h.n;draw();save()}}
+ else if(k==='erase'){if(sel<0||G.p[sel])return;push();G.v[sel]=0;G.notes[sel]=[];draw();save()}
+ else if(k==='hint'){let i=sel;if(i<0||G.p[i]||G.v[i]===G.sol[i]){const e=[...Array(81).keys()].filter(j=>G.v[j]!==G.sol[j]);if(!e.length)return;i=e[Math.random()*e.length|0]}
+  push();sel=i;G.v[i]=G.sol[i];G.notes[i]=[];G.t+=15;S.toast('Pista: +15 segundos');checkUnits(i);draw();save();if(G.v.every((v,j)=>v===G.sol[j]))win()}}
+function win(){G.done=true;save();clearInterval(timer);const t=Math.round(G.t);const rec=S.record('sudoku-'+G.l,t,'low');S.stat('sudoku','win');
+ setTimeout(()=>S.result({title:'¡Sudoku resuelto!',big:S.fmtTime(t),sub:`${G.m==='diario'?'Reto diario':LV[G.l].n} · errores: ${G.mist} · `+(rec.isNew?'¡nuevo récord!':'récord: '+S.fmtTime(rec.best)),win:true,again:()=>{if(G.m==='diario'){S.toast('El siguiente reto diario sale mañana');$('opts').click()}else newGame()},menu:()=>$('opts').click()}),600)}
+document.addEventListener('keydown',e=>{if($('play').classList.contains('hidden')||document.querySelector('.modal'))return;
+ if(/^[1-9]$/.test(e.key))input(+e.key);else if(e.key==='Backspace'||e.key==='Delete'||e.key==='0')tool('erase');else if(e.key.toLowerCase()==='n')tool('notes');else if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey))tool('undo');
+ else{const mv={ArrowUp:-9,ArrowDown:9,ArrowLeft:-1,ArrowRight:1}[e.key];if(mv!=null){e.preventDefault();if(sel<0)sel=0;else{const n=sel+mv;if(n>=0&&n<81&&!(mv===1&&COL(sel)===8)&&!(mv===-1&&COL(sel)===0))sel=n}draw()}}});
+}
+</script>
+</body>
+</html>

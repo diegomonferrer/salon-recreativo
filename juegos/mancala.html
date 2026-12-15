@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mancala · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Mancala en su versión Kalah: siembra semillas casilla a casilla, repite turno si acabas en tu granero y captura las semillas de enfrente. Tablero de madera con siembra animada, contra la máquina en tres niveles o a dos jugadores.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.mb{width:min(96vw,820px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,6fr) minmax(0,1fr);gap:8px;padding:14px;border-radius:40px;background:linear-gradient(#b7794a,#8a5530);box-shadow:inset 0 3px 0 #ffffff30,inset 0 -6px 0 #0003,var(--shadow);user-select:none}
+.rows{display:grid;grid-template-rows:1fr 1fr;gap:8px}
+.row6{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.pit,.store{position:relative;border-radius:999px;background:radial-gradient(circle at 50% 40%,#5b3418,#7b4a26);box-shadow:inset 0 6px 10px #0007;border:0;padding:0}
+.pit{aspect-ratio:1;cursor:default}
+.pit.ok{cursor:pointer;box-shadow:inset 0 6px 10px #0007,0 0 0 3px #fde68a}
+.pit.ok:hover{background:radial-gradient(circle at 50% 40%,#6b3d1c,#8a542b)}
+.pit.hl{box-shadow:inset 0 6px 10px #0007,0 0 0 3px #2dd4bf}
+.store{height:100%;min-height:120px;border-radius:999px}
+.sd{position:absolute;width:15%;aspect-ratio:1;border-radius:50%;box-shadow:inset -1px -2px 2px #0005,0 1px 1px #0006;transition:left .2s,top .2s}
+.store .sd{width:42%}
+.nm{position:absolute;font:700 15px var(--fd);color:#fde68a;left:50%;transform:translateX(-50%)}
+.pit .nm{bottom:-2px}
+.top .pit .nm{top:-2px;bottom:auto}
+.store .nm{bottom:8px;font-size:22px}
+.lbl{display:flex;justify-content:space-between;width:min(96vw,820px);font:600 14px var(--fb);color:var(--muted);padding:0 20px}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Semillas por casilla</label><div id="sSeeds"></div></div>
+  <div class="row"><label class="t">Rival</label><div id="sRival"></div></div>
+  <div class="row" id="rowLvl"><label class="t">Nivel de la máquina</label><div id="sLvl"></div></div>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip" id="c0"><span class="dot" style="background:var(--p1)"></span><span id="n0">Tú</span> <b id="s0">0</b></span><span class="chip" id="c1"><span class="dot" style="background:var(--p2)"></span><span id="n1">Máquina</span> <b id="s1">0</b></span></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="lbl"><span id="lTop"></span><span></span></div>
+  <div class="mb" id="mb"></div>
+  <div class="lbl"><span></span><span id="lBot"></span></div>
+  <div class="actions"><button class="btn" id="again" type="button">Nueva partida</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/online.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'mancala',title:'Mancala',steps:[
+ ['El tablero','Cada jugador tiene las 6 casillas de su lado (tú, las de abajo) y un granero grande a su derecha. Al empezar hay las mismas semillas en cada casilla.'],
+ ['Siembra','En tu turno, toca una de tus casillas con semillas. Las coges todas y las vas dejando de una en una en las casillas siguientes, en sentido contrario a las agujas del reloj, incluido tu granero (el del rival te lo saltas).'],
+ ['Turno extra','Si la última semilla cae en tu granero, vuelves a jugar.'],
+ ['Captura','Si la última semilla cae en una casilla tuya que estaba vacía y la de enfrente tiene semillas, te llevas las dos cosas a tu granero.'],
+ ['Fin','La partida acaba cuando un jugador no tiene semillas en su lado. El otro se guarda las que le quedan. Gana quien tenga más semillas en su granero.']]});
+const pref=S.store.get('man',{n:'4',r:'cpu',l:'2'});
+const sSeeds=S.seg($('sSeeds'),[{v:'3',l:'3'},{v:'4',l:'4'},{v:'6',l:'6'}],pref.n);
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);
+const sRival=S.seg($('sRival'),[{v:'cpu',l:'Contra la máquina'},{v:'2p',l:'2 jugadores'},{v:'online',l:'En línea'}],pref.r,v=>$('rowLvl').classList.toggle('hidden',v!=='cpu'));$('rowLvl').classList.toggle('hidden',pref.r!=='cpu');
+/* índices: 0-5 casillas jugador 0 (abajo, izq→der), 6 granero 0, 7-12 casillas jugador 1 (arriba, der→izq), 13 granero 1 */
+const COLS=['#f43f5e','#fbbf24','#2dd4bf','#3b82f6','#a855f7','#f97316','#4ade80','#f8fafc'];
+let cfg,B,turn,games=0,busy=false,over=false,seedPos=[],hl=-1;
+const on=()=>cfg&&cfg.r==='online';let MY=0,Q=[];
+const OL={game:'mancala',min:2,max:2,onStart:info=>{cfg={n:+(info.opts.n||4),r:'online',l:2};games=0;MY=info.seat;$('setup').classList.add('hidden');$('play').classList.remove('hidden');
+ Online.onState(s=>{if(s.fresh){document.querySelectorAll('.modal').forEach(m=>m.remove());Q=[];B=s.B;turn=s.turn;games=s.games;over=false;busy=false;seedPos=[];names();build();next()}else{Q.push(s.mv);pump()}});
+ if(info.host)newGame();else{names();$('status').textContent='Esperando a que empiece la partida…'}}};
+function pump(){if(busy||!Q.length)return;tap(Q.shift(),true)}
+function names(){if(on()){$('n0').textContent=MY===0?'Tú':Online.nameOf(0);$('n1').textContent=MY===1?'Tú':Online.nameOf(1);$('lTop').textContent='Lado de '+(MY===0?Online.nameOf(1):Online.nameOf(0));$('lBot').textContent='Tu lado';return}
+ $('n0').textContent=vs()?'Tú':'Jugador 1';$('n1').textContent=vs()?'Máquina':'Jugador 2';$('lTop').textContent=vs()?'Lado de la máquina':'Lado del jugador 2';$('lBot').textContent=vs()?'Tu lado':'Lado del jugador 1'}
+Online.autoJoin(OL);
+const vs=()=>cfg.r==='cpu',store=p=>p?13:6,own=(p,i)=>p?i>=7&&i<=12:i>=0&&i<=5;
+$('go').onclick=()=>{cfg={n:+sSeeds.get(),r:sRival.get(),l:+sLvl.get()};S.store.set('man',{n:String(cfg.n),r:cfg.r,l:String(cfg.l)});games=0;if(on()){Online.open({...OL,opts:{n:cfg.n}});return}$('setup').classList.add('hidden');$('play').classList.remove('hidden');newGame()};
+$('opts').onclick=()=>{busy=false;over=true;if(on())Online.leave();$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('again').onclick=()=>{if(!busy)newGame()};
+function sow(b,p,i){b=b.slice();let n=b[i];b[i]=0;let k=i;while(n>0){k=(k+1)%14;if(k===store(1-p))continue;b[k]++;n--}
+ let extra=k===store(p);if(own(p,k)&&b[k]===1&&b[12-k]>0){b[store(p)]+=b[k]+b[12-k];b[k]=0;b[12-k]=0}
+ const e0=[0,1,2,3,4,5].every(j=>!b[j]),e1=[7,8,9,10,11,12].every(j=>!b[j]);let end=false;if(e0||e1){for(let j=0;j<6;j++){b[6]+=b[j];b[j]=0}for(let j=7;j<13;j++){b[13]+=b[j];b[j]=0}end=true;extra=false}
+ return {b,extra,end,last:k}}
+const movesOf=(b,p)=>(p?[7,8,9,10,11,12]:[0,1,2,3,4,5]).filter(i=>b[i]>0);
+function nega(b,p,d,a,be){const ms=movesOf(b,p);if(!ms.length||d===0)return b[store(p)]-b[store(1-p)];let best=-1e9;
+ for(const i of ms){const r=sow(b,p,i);const v=r.end?(r.b[store(p)]-r.b[store(1-p)])*100:r.extra?nega(r.b,p,d,a,be):-nega(r.b,1-p,d-1,-be,-a);if(v>best)best=v;if(v>a)a=v;if(a>=be)break}return best}
+function ai(){const ms=movesOf(B,1);if(cfg.l===1&&Math.random()<.5)return ms[Math.random()*ms.length|0];const d=cfg.l===1?1:cfg.l===2?4:9;let bv=-1e9,bm=ms[0];
+ for(const i of S.shuffle(ms.slice())){const r=sow(B,1,i);const v=r.end?(r.b[13]-r.b[6])*100:r.extra?nega(r.b,1,d,-1e9,1e9):-nega(r.b,0,d-1,-1e9,1e9);if(v>bv){bv=v;bm=i}}return bm}
+function newGame(){B=Array(14).fill(cfg.n);B[6]=B[13]=0;turn=games%2;games++;over=false;busy=false;seedPos=[];
+ names();build();render();next();if(on())Online.send({fresh:true,B,turn,games})}
+function build(){const pit=i=>`<button type="button" class="pit" data-i="${i}" aria-label="Casilla"></button>`;
+ const fl=on()&&MY===1;$('mb').innerHTML=`<div class="store" data-i="${fl?6:13}"></div><div class="rows"><div class="row6 top">${(fl?[5,4,3,2,1,0]:[12,11,10,9,8,7]).map(pit).join('')}</div><div class="row6">${(fl?[7,8,9,10,11,12]:[0,1,2,3,4,5]).map(pit).join('')}</div></div><div class="store" data-i="${fl?13:6}"></div>`;
+ $('mb').querySelectorAll('.pit').forEach(e=>e.onclick=()=>tap(+e.dataset.i))}
+function seedsFor(i,n){if(!seedPos[i])seedPos[i]=[];const a=seedPos[i];while(a.length<n){const st=i===6||i===13;const ang=Math.random()*6.28,r=Math.random()*(st?.22:.26);a.push({x:50+Math.cos(ang)*r*100,y:(st?50:48)+Math.sin(ang)*r*(st?180:100),c:COLS[Math.random()*COLS.length|0]})}a.length=n;return a}
+function render(){const can=!over&&!busy&&(on()?turn===MY:(!vs()||turn===0))?movesOf(B,turn):[];
+ $('mb').querySelectorAll('[data-i]').forEach(e=>{const i=+e.dataset.i,n=B[i];e.classList.toggle('ok',can.includes(i));e.classList.toggle('hl',i===hl);const st=i===6||i===13;
+  e.innerHTML=seedsFor(i,Math.min(n,st?40:24)).map(s=>`<span class="sd" style="left:calc(${s.x}% - ${st?21:7.5}%);top:calc(${s.y}% - ${st?7:7.5}%);background:${s.c}"></span>`).join('')+`<span class="nm">${n}</span>`;e.setAttribute('aria-label',`${n} semillas`)});
+ $('s0').textContent=B[6];$('s1').textContent=B[13];$('c0').classList.toggle('on',!over&&turn===0);$('c1').classList.toggle('on',!over&&turn===1)}
+function next(){render();if(over)return;$('status').textContent=vs()?(turn===0?'Te toca: elige una de tus casillas':'Juega la máquina…'):on()?(turn===MY?'Te toca: elige una de tus casillas':'Juega '+Online.nameOf(turn)+'…'):`Turno del jugador ${turn+1}`;
+ if(vs()&&turn===1){busy=true;setTimeout(()=>{busy=false;tap(ai(),true)},700)}}
+async function tap(i,ai){if(over||(busy&&!ai)||!own(turn,i)||!B[i])return;if(vs()&&turn===1&&!ai)return;if(on()&&turn!==MY&&!ai)return;if(on()&&!ai)Online.send({mv:i});busy=true;const p=turn;let n=B[i];B[i]=0;let k=i;hl=i;render();S.sound('tap');
+ while(n>0){await S.wait(170);k=(k+1)%14;if(k===store(1-p))continue;B[k]++;n--;hl=k;render();S.sound('note',300+k*25)}
+ const r=sow(Object.assign(Array(14).fill(0),B.map((v,j)=>j===i?0:v)),p,i);
+ let extra=k===store(p);if(own(p,k)&&B[k]===1&&B[12-k]>0){await S.wait(250);B[store(p)]+=B[k]+B[12-k];S.toast('¡Captura!',900);S.sound('pop');S.vibrate(20);B[k]=0;B[12-k]=0;render()}
+ const e0=[0,1,2,3,4,5].every(j=>!B[j]),e1=[7,8,9,10,11,12].every(j=>!B[j]);hl=-1;busy=false;
+ if(e0||e1){for(let j=0;j<6;j++){B[6]+=B[j];B[j]=0}for(let j=7;j<13;j++){B[13]+=B[j];B[j]=0}render();return finish()}
+ if(extra){S.toast('¡Turno extra!',900)}else turn=1-turn;next();setTimeout(pump,50)}
+function finish(){over=true;render();const a=B[6],b=B[13],w=a===b?-1:a>b?0:1;const mine=on()?MY:0;const me=vs()||on();const res=w<0?'draw':me?(w===mine?'win':'loss'):'win';if(me)S.stat('mancala',res);
+ const t=w<0?'Empate':me?(w===mine?'¡Has ganado!':(vs()?'Gana la máquina':'Gana '+Online.nameOf(w))):`¡Gana el jugador ${w+1}!`;$('status').textContent=t;
+ setTimeout(()=>S.result({title:t,big:`${a} – ${b}`,sub:'semillas en los graneros',win:res==='win',lose:res==='loss',again:newGame,menu:()=>$('opts').click()}),600)}
+}
+</script>
+</body>
+</html>

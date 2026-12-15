@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bloques · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Bloques: encaja las piezas que caen para completar líneas, al estilo de los clásicos de piezas de cuatro cuadrados. Modos maratón, 40 líneas y 2 minutos, con pieza guardada, siguientes piezas, sombra de caída, controles táctiles y de teclado y récords.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.bl{display:grid;grid-template-columns:auto auto auto;gap:10px;align-items:start;justify-content:center}
+.side{display:grid;gap:8px;justify-items:center}
+.box{background:#0f172a;border-radius:14px;padding:6px;color:#cbd5e1;font:600 12px var(--fb);text-align:center}
+.box canvas{display:block}
+.box b{display:block;font:700 18px var(--fd);color:#fff}
+#cv{display:block;border-radius:16px;background:#0b1220;box-shadow:var(--shadow);touch-action:none}
+.st{position:relative}
+.ov{position:absolute;inset:0;display:grid;place-items:center;background:#0b1220d9;color:#fff;text-align:center;border-radius:16px;padding:12px}
+.ov b{display:block;font:700 34px var(--fd)}
+.ov p{margin:6px 0 12px;opacity:.85}
+.tc{display:none;grid-template-columns:repeat(6,1fr);gap:6px;width:min(96vw,440px)}
+.tc button{min-height:56px;border-radius:14px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;cursor:pointer;color:var(--ink);font:600 11px var(--fb);touch-action:manipulation}
+.tc button svg{width:24px;height:24px}
+.tc button:active{background:var(--teal);color:#fff}
+@media (pointer:coarse){.tc{display:grid}.keys{display:none}}
+.keys{color:var(--muted);font-size:13px;text-align:center;max-width:560px}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Modo</label><div id="sMode"></div></div>
+  <div class="row"><label class="t">Nivel inicial</label><div id="sLvl"></div></div>
+  <p id="recs" style="margin:0;color:var(--muted);font-size:14px"></p>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="bl">
+   <div class="side"><div class="box">Guardada<canvas id="hold"></canvas></div><div class="box">Puntos<b id="score">0</b></div><div class="box" id="lbox">Líneas<b id="lines">0</b></div><div class="box">Nivel<b id="level">1</b></div></div>
+   <div class="st"><canvas id="cv"></canvas><div class="ov" id="ov"></div></div>
+   <div class="side"><div class="box">Siguientes<canvas id="next"></canvas></div><div class="box hidden" id="tbox">Tiempo<b id="time">0:00</b></div></div>
+  </div>
+  <div class="tc" id="tc">
+   <button type="button" data-a="hold" aria-label="Guardar pieza"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg>Guardar</button>
+   <button type="button" data-a="left" aria-label="Izquierda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>
+   <button type="button" data-a="soft" aria-label="Bajar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg></button>
+   <button type="button" data-a="right" aria-label="Derecha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
+   <button type="button" data-a="rot" aria-label="Girar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg>Girar</button>
+   <button type="button" data-a="hard" aria-label="Soltar de golpe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 5 6 6 6-6M6 12l6 6 6-6M5 21h14"/></svg>Soltar</button>
+  </div>
+  <p class="keys">Teclado: ← → mover · ↓ bajar · ↑ o X girar · Z girar al revés · Espacio soltar · C guardar · P pausa</p>
+  <div class="actions"><button class="btn" id="pause" type="button">Pausa</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'bloques',title:'Bloques',steps:[
+ ['Elige modo y nivel','Maratón: aguanta todo lo que puedas; cada 10 líneas sube el nivel y las piezas caen más rápido. 40 líneas: haz 40 líneas en el menor tiempo. 2 minutos: suma todos los puntos que puedas.'],
+ ['Mueve y gira la pieza','En el ordenador: flechas para mover y bajar, flecha arriba o X para girar, Z para girar al revés, espacio para soltarla de golpe. En el móvil: arrastra el dedo por el tablero para moverla, toca para girarla y desliza rápido hacia abajo para soltarla (o usa los botones).'],
+ ['Completa líneas','Cuando llenas una fila entera de lado a lado, desaparece y sumas puntos. Cuantas más filas a la vez, más puntos (4 de golpe es lo mejor).'],
+ ['Ayudas','La sombra gris indica dónde caerá la pieza. A la derecha ves las 3 siguientes. Con «Guardar» (tecla C) apartas la pieza actual para usarla luego, una vez por pieza.'],
+ ['Fin de la partida','Si las piezas llegan arriba del todo, se acaba. Tus récords se guardan por modo.']]});
+const pref=S.store.get('blq',{m:'maraton',l:'1'});
+const RK={maraton:['bloques-maraton','high'],sprint:['bloques-sprint','low'],ultra:['bloques-ultra','high']};
+const recTxt=()=>{const [k,b]=RK[sMode.get()];const r=S.getRecord(k);$('recs').textContent=r==null?'Aún no tienes récord en este modo.':'Tu récord: '+(b==='low'?S.fmtTime(r):r+' puntos')};
+const sMode=S.seg($('sMode'),[{v:'maraton',l:'Maratón'},{v:'sprint',l:'40 líneas'},{v:'ultra',l:'2 minutos'}],pref.m,recTxt);
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'1'},{v:'5',l:'5'},{v:'10',l:'10'},{v:'15',l:'15'}],pref.l);recTxt();
+const W=10,H=22,V=20;
+const COL={I:'#2dd4bf',O:'#fbbf24',T:'#a855f7',S:'#4ade80',Z:'#f43f5e',J:'#3b82f6',L:'#fb923c'};
+const SH={I:[[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],O:[[1,1],[1,1]],T:[[0,1,0],[1,1,1],[0,0,0]],S:[[0,1,1],[1,1,0],[0,0,0]],Z:[[1,1,0],[0,1,1],[0,0,0]],J:[[1,0,0],[1,1,1],[0,0,0]],L:[[0,0,1],[1,1,1],[0,0,0]]};
+const rotM=m=>m.map((_,r)=>m.map((__,c)=>m[m.length-1-c][r]));
+const ROT={};for(const k in SH){ROT[k]=[SH[k]];for(let i=1;i<4;i++)ROT[k].push(rotM(ROT[k][i-1]))}
+const KJ={'01':[[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]],'10':[[0,0],[1,0],[1,-1],[0,2],[1,2]],'12':[[0,0],[1,0],[1,-1],[0,2],[1,2]],'21':[[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]],'23':[[0,0],[1,0],[1,1],[0,-2],[1,-2]],'32':[[0,0],[-1,0],[-1,-1],[0,2],[-1,2]],'30':[[0,0],[-1,0],[-1,-1],[0,2],[-1,2]],'03':[[0,0],[1,0],[1,1],[0,-2],[1,-2]]};
+const KI={'01':[[0,0],[-2,0],[1,0],[-2,-1],[1,2]],'10':[[0,0],[2,0],[-1,0],[2,1],[-1,-2]],'12':[[0,0],[-1,0],[2,0],[-1,2],[2,-1]],'21':[[0,0],[1,0],[-2,0],[1,-2],[-2,1]],'23':[[0,0],[2,0],[-1,0],[2,1],[-1,-2]],'32':[[0,0],[-2,0],[1,0],[-2,-1],[1,2]],'30':[[0,0],[1,0],[-2,0],[1,-2],[-2,1]],'03':[[0,0],[-1,0],[2,0],[-1,2],[2,-1]]};
+const cv=$('cv'),ctx=cv.getContext('2d'),hc=$('hold').getContext('2d'),nc=$('next').getContext('2d');
+let cfg,B,cur,bag,queue,hold,canHold,score,lines,level,state='idle',gAcc,lockT,lockResets,lastT,raf,cs,soft,t0,elapsed,clearing=null;
+$('go').onclick=()=>{cfg={m:sMode.get(),l:+sLvl.get()};S.store.set('blq',{m:cfg.m,l:String(cfg.l)});$('setup').classList.add('hidden');$('play').classList.remove('hidden');fit();reset()};
+$('opts').onclick=()=>{state='idle';cancelAnimationFrame(raf);recTxt();$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('pause').onclick=()=>pause();
+function fit(){const coarse=matchMedia('(pointer:coarse)').matches;const availH=innerHeight-(coarse?270:200),availW=innerWidth-28-2*(innerWidth<520?70:96);cs=Math.max(14,Math.floor(Math.min(availH/V,availW/W,34)));
+ const dpr=devicePixelRatio||1;cv.width=W*cs*dpr;cv.height=V*cs*dpr;cv.style.width=W*cs+'px';cv.style.height=V*cs+'px';ctx.setTransform(dpr,0,0,dpr,0,0);
+ const sc=Math.max(10,Math.round(cs*.62));for(const [c,k,h] of [[$('hold'),hc,2],[$('next'),nc,8]]){c.width=4*sc*dpr;c.height=h*sc*dpr;c.style.width=4*sc+'px';c.style.height=h*sc+'px';k.setTransform(dpr,0,0,dpr,0,0);k.sc=sc}
+ document.querySelectorAll('.side').forEach(s=>s.style.width=Math.max(4*sc+12,64)+'px');draw()}
+addEventListener('resize',()=>{if(cfg)fit()});
+function reset(){B=Array.from({length:H},()=>Array(W).fill(null));bag=[];queue=[];hold=null;canHold=true;score=0;lines=0;level=cfg.l;elapsed=0;clearing=null;
+ for(let i=0;i<4;i++)queue.push(fromBag());spawn();$('tbox').classList.toggle('hidden',cfg.m==='maraton');$('lbox').classList.toggle('hidden',false);hud();state='idle';draw();overlay('¿Listo?','Toca o pulsa una tecla para empezar','Empezar')}
+function fromBag(){if(!bag.length)bag=S.shuffle(Object.keys(SH));return bag.pop()}
+function spawn(){const t=queue.shift();queue.push(fromBag());cur={t,r:0,x:t==='O'?4:3,y:t==='I'?0:1};gAcc=0;lockT=0;lockResets=0;if(hit(cur.x,cur.y,cur.r))return over();}
+const cells=(t,r)=>{const m=ROT[t][r],a=[];for(let y=0;y<m.length;y++)for(let x=0;x<m.length;x++)if(m[y][x])a.push([x,y]);return a};
+function hit(x,y,r,t=cur.t){for(const [cx,cy] of cells(t,r)){const X=x+cx,Y=y+cy;if(X<0||X>=W||Y>=H)return true;if(Y>=0&&B[Y][X])return true}return false}
+function move(dx){if(!hit(cur.x+dx,cur.y,cur.r)){cur.x+=dx;touchLock();S.sound('tick');return true}return false}
+function rotate(dir){if(cur.t==='O')return;const nr=(cur.r+dir+4)%4;const K=(cur.t==='I'?KI:KJ)[''+cur.r+nr];for(const [kx,ky] of K){if(!hit(cur.x+kx,cur.y-ky,nr)){cur.x+=kx;cur.y-=ky;cur.r=nr;touchLock();S.sound('flip');return}}}
+function touchLock(){if(grounded()&&lockResets<15){lockT=0;lockResets++}}
+const grounded=()=>hit(cur.x,cur.y+1,cur.r);
+function hard(){let d=0;while(!hit(cur.x,cur.y+1,cur.r)){cur.y++;d++}score+=2*d;S.sound('drop');S.vibrate(12);lock()}
+function holdP(){if(!canHold)return;S.sound('flip');const t=cur.t;if(hold){cur={t:hold,r:0,x:hold==='O'?4:3,y:hold==='I'?0:1};gAcc=0;lockT=0;lockResets=0}else spawn();hold=t;canHold=false;draw()}
+function lock(){let above=true;for(const [cx,cy] of cells(cur.t,cur.r)){const Y=cur.y+cy;if(Y>=0)B[Y][cur.x+cx]=cur.t;if(Y>=2)above=false}if(above)return over();
+ const full=[];for(let y=0;y<H;y++)if(B[y].every(Boolean))full.push(y);canHold=true;
+ if(full.length){clearing={rows:full,t:performance.now()};const pts=[0,100,300,500,800][full.length]*level;score+=pts;lines+=full.length;S.sound(full.length===4?'win':'pop');S.vibrate(full.length===4?[30,30,60]:20);
+  if(cfg.m==='maraton'||cfg.m==='ultra'){const nl=cfg.l+Math.floor(lines/10);if(nl>level){level=nl;S.toast('¡Nivel '+level+'!',1200)}}
+  if(cfg.m==='sprint'&&lines>=40){lines=40;hud();return finish(true)}}
+ else{cur=null;hud();spawn();return}cur=null;hud()}
+function afterClear(){for(const y of clearing.rows){B.splice(y,1);B.unshift(Array(W).fill(null))}clearing=null;spawn()}
+function gravity(){return 1000*Math.pow(.8-(level-1)*.007,level-1)}
+function loop(t){if(state!=='run')return;const dt=Math.min(100,t-lastT);lastT=t;
+ if(cfg.m!=='maraton'){elapsed+=dt;if(cfg.m==='ultra'&&elapsed>=120000){elapsed=120000;hud();return finish(true)}$('time').textContent=S.fmtTime(cfg.m==='ultra'?(120000-elapsed)/1000:elapsed/1000)}
+ if(clearing){if(t-clearing.t>180)afterClear()}
+ else if(cur){das(dt);const g=soft?Math.min(gravity(),45):gravity();
+  if(grounded()){lockT+=dt;if(lockT>=500){lock()}}else{gAcc+=dt;while(gAcc>=g&&cur&&!grounded()){gAcc-=g;cur.y++;if(soft)score+=1}if(grounded())gAcc=0}}
+ hud();draw(t);raf=requestAnimationFrame(loop)}
+/* DAS */
+const held={left:false,right:false};let dasT=0,arrT=0,dasDir=0;
+function das(dt){const d=held.left&&!held.right?-1:held.right&&!held.left?1:0;if(d!==dasDir){dasDir=d;dasT=0;arrT=0;return}if(!d)return;dasT+=dt;if(dasT>=160){arrT+=dt;while(arrT>=40){arrT-=40;if(!move(d))break}}}
+function hud(){$('score').textContent=score;$('lines').textContent=cfg.m==='sprint'?`${lines}/40`:lines;$('level').textContent=level}
+function overlay(t,p,btn){const o=$('ov');if(!t){o.classList.add('hidden');return}o.classList.remove('hidden');o.innerHTML=`<div><b>${t}</b><p>${p}</p>${btn?`<button class="btn primary big" type="button">${btn}</button>`:''}</div>`;const b=o.querySelector('button');if(b)b.onclick=e=>{e.stopPropagation();startRun()}}
+$('ov').addEventListener('click',()=>{if(state==='idle'||state==='paused')startRun()});
+function startRun(){if(state==='run'||state==='over')return;overlay();state='run';$('pause').textContent='Pausa';lastT=performance.now();raf=requestAnimationFrame(loop)}
+function pause(){if(state==='run'){state='paused';cancelAnimationFrame(raf);overlay('En pausa','','Seguir');$('pause').textContent='Seguir'}else if(state==='paused')startRun()}
+function over(){if(state==='over')return;state='over';cancelAnimationFrame(raf);draw();S.sound('boom');finish(false)}
+function finish(ok){state='over';cancelAnimationFrame(raf);draw();const [k,b]=RK[cfg.m];let big,sub,rec;
+ if(cfg.m==='sprint'){if(ok){rec=S.record(k,Math.round(elapsed/1000),'low');big=S.fmtTime(elapsed/1000);sub=rec.isNew?'¡Nuevo récord!':'Récord: '+S.fmtTime(rec.best)}else{big=lines+' líneas';sub='No has llegado a las 40. ¡Otra!'}}
+ else{rec=S.record(k,score,'high');big=score+' puntos';sub=`${lines} líneas · nivel ${level} · `+(rec.isNew&&score>0?'¡nuevo récord!':'récord: '+rec.best)}
+ S.stat('bloques',rec&&rec.isNew?'win':'loss');
+ setTimeout(()=>S.result({title:cfg.m==='sprint'?(ok?'¡40 líneas!':'Fin de la partida'):cfg.m==='ultra'&&ok?'¡Tiempo!':'Fin de la partida',big,sub,win:!!(rec&&rec.isNew&&(score>0||cfg.m==='sprint')),lose:!(rec&&rec.isNew),again:()=>{reset()},menu:()=>$('opts').click()}),500)}
+function block(c,x,y,s,col,alpha=1){c.globalAlpha=alpha;c.fillStyle=col;c.beginPath();c.roundRect?c.roundRect(x+1,y+1,s-2,s-2,s*.18):c.rect(x+1,y+1,s-2,s-2);c.fill();c.fillStyle='#ffffff40';c.fillRect(x+s*.18,y+s*.14,s*.64,s*.14);c.fillStyle='#0000002a';c.fillRect(x+s*.18,y+s*.74,s*.64,s*.1);c.globalAlpha=1}
+function draw(t){if(!B||!cs)return;ctx.fillStyle='#0b1220';ctx.fillRect(0,0,W*cs,V*cs);ctx.strokeStyle='#ffffff0d';ctx.lineWidth=1;
+ for(let x=1;x<W;x++){ctx.beginPath();ctx.moveTo(x*cs+.5,0);ctx.lineTo(x*cs+.5,V*cs);ctx.stroke()}for(let y=1;y<V;y++){ctx.beginPath();ctx.moveTo(0,y*cs+.5);ctx.lineTo(W*cs,y*cs+.5);ctx.stroke()}
+ for(let y=2;y<H;y++)for(let x=0;x<W;x++)if(B[y][x]){const fl=clearing&&clearing.rows.includes(y);block(ctx,x*cs,(y-2)*cs,cs,fl?'#ffffff':COL[B[y][x]])}
+ if(cur&&!clearing){let gy=cur.y;while(!hit(cur.x,gy+1,cur.r))gy++;for(const [cx,cy] of cells(cur.t,cur.r)){if(gy+cy>=2){ctx.strokeStyle=COL[cur.t];ctx.globalAlpha=.55;ctx.lineWidth=2;ctx.strokeRect((cur.x+cx)*cs+3,(gy+cy-2)*cs+3,cs-6,cs-6);ctx.globalAlpha=1}}
+  for(const [cx,cy] of cells(cur.t,cur.r))if(cur.y+cy>=2)block(ctx,(cur.x+cx)*cs,(cur.y+cy-2)*cs,cs,COL[cur.t])}
+ mini(hc,hold?[hold]:[],canHold?1:.4);mini(nc,queue.slice(0,3),1)}
+function mini(c,list,alpha){const s=c.sc;c.clearRect(0,0,4*s,c.canvas.height);list.forEach((t,i)=>{const cl=cells(t,0);const minx=Math.min(...cl.map(a=>a[0])),maxx=Math.max(...cl.map(a=>a[0])),miny=Math.min(...cl.map(a=>a[1])),maxy=Math.max(...cl.map(a=>a[1]));
+ const ox=(4-(maxx-minx+1))/2*s-minx*s,oy=i*2.6*s+(2-(maxy-miny+1))/2*s-miny*s+s*.1;cl.forEach(([x,y])=>block(c,ox+x*s,oy+y*s,s,COL[t],alpha))})}
+/* teclado */
+const act=(a)=>{if(state==='idle'){startRun();return}if(state!=='run'||!cur||clearing)return;
+ if(a==='left')move(-1);else if(a==='right')move(1);else if(a==='rot')rotate(1);else if(a==='ccw')rotate(-1);else if(a==='hard')hard();else if(a==='hold')holdP()};
+document.addEventListener('keydown',e=>{if($('play').classList.contains('hidden')||document.querySelector('.modal'))return;const k=e.key;
+ const m={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'rot',x:'rot',X:'rot',z:'ccw',Z:'ccw',' ':'hard',c:'hold',C:'hold',Shift:'hold'}[k];
+ if(k==='p'||k==='P'||k==='Escape'){pause();return}if(k==='ArrowDown'){e.preventDefault();if(state==='idle')startRun();soft=true;return}
+ if(m){e.preventDefault();if(e.repeat&&(m==='left'||m==='right'))return;if(m==='left')held.left=true;if(m==='right')held.right=true;act(m)}});
+document.addEventListener('keyup',e=>{if(e.key==='ArrowDown')soft=false;if(e.key==='ArrowLeft')held.left=false;if(e.key==='ArrowRight')held.right=false});
+/* táctil: botones */
+document.querySelectorAll('#tc button').forEach(b=>{const a=b.dataset.a;
+ b.addEventListener('pointerdown',e=>{e.preventDefault();if(a==='soft'){if(state==='idle')startRun();soft=true;return}if(a==='left'||a==='right'){held[a]=true}act(a)});
+ const up=()=>{if(a==='soft')soft=false;if(a==='left'||a==='right')held[a]=false};['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,up))});
+/* táctil: gestos sobre el tablero */
+let g0=null;
+cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;g0={x:e.clientX,y:e.clientY,t:performance.now(),mx:0,moved:false,id:e.pointerId};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!g0||e.pointerId!==g0.id)return;const dx=e.clientX-g0.x-g0.mx*cs;if(Math.abs(dx)>=cs*.9){const d=Math.sign(dx);act(d<0?'left':'right');g0.mx+=d;g0.moved=true}if(e.clientY-g0.y>cs*1.2&&!g0.fast){g0.moved=true;soft=true}});
+cv.addEventListener('pointerup',e=>{if(!g0)return;const dy=e.clientY-g0.y,dt=performance.now()-g0.t;soft=false;
+ if(dy>cs*2.5&&dt<260&&Math.abs(e.clientX-g0.x)<cs*1.5)act('hard');else if(!g0.moved&&dt<300)act('rot');g0=null});
+cv.addEventListener('pointercancel',()=>{g0=null;soft=false});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ranita · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Ranita, juego arcade: ayuda a la rana a cruzar una carretera llena de coches y un río con troncos y tortugas que se sumergen, hasta llenar las cinco charcas. Niveles cada vez más rápidos, tiempo por intento, controles táctiles y de teclado y récord.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.st{position:relative;border-radius:20px;overflow:hidden;box-shadow:var(--shadow);touch-action:none}
+canvas{display:block}
+.ov{position:absolute;inset:0;display:grid;place-items:center;background:#052e2bd0;color:#fff;text-align:center;padding:14px}
+.ov b{display:block;font:700 36px var(--fd)}
+.ov p{margin:6px 0 12px;opacity:.85}
+.pad{display:none;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,56px);gap:8px;justify-content:center}
+.pad button{border-radius:16px;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;cursor:pointer;color:var(--ink)}
+.pad button svg{width:28px;height:28px}
+.pad button:active{background:var(--teal);color:#fff}
+@media (pointer:coarse){.pad{display:grid}}
+</style>
+</head>
+<body>
+<main class="game">
+ <div class="hud"><span class="chip">Puntos <b id="score">0</b></span><span class="chip">Nivel <b id="lvl">1</b></span><span class="chip">Vidas <b id="lives">3</b></span><span class="chip">Récord <b id="best">0</b></span></div>
+ <div class="st" id="st"><canvas id="cv"></canvas><div class="ov" id="ov"></div></div>
+ <div class="pad" id="dpad">
+  <span></span><button type="button" data-d="up" aria-label="Arriba"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button><span></span>
+  <button type="button" data-d="left" aria-label="Izquierda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button><button type="button" data-d="down" aria-label="Abajo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" data-d="right" aria-label="Derecha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
+ </div>
+ <div class="actions"><button class="btn" id="pause" type="button">Pausa</button><button class="btn" id="restart" type="button">Reiniciar</button></div>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'ranita',title:'Ranita',steps:[
+ ['Lleva la rana a casa','Empieza abajo. Tiene que cruzar la carretera, descansar en la hierba del medio y cruzar el río hasta una de las 5 charcas de arriba.'],
+ ['Cómo saltar','Flechas o WASD en el ordenador; en el móvil, desliza el dedo hacia donde quieras saltar o usa los botones. Cada toque es un salto.'],
+ ['En la carretera','Esquiva los coches y camiones. Si te toca uno, pierdes una vida.'],
+ ['En el río','No sabe nadar: salta sobre troncos y tortugas, que la llevan consigo. ¡Ojo con las tortugas que se sumergen (se ven más oscuras antes de hacerlo) y no dejes que te saquen de la pantalla!'],
+ ['Llena las 5 charcas','Cada rana que llega suma puntos (más cuanto antes llegue). Con las 5 charcas llenas pasas de nivel y todo va más rápido.'],
+ ['El tiempo corre','Tienes 30 segundos por intento (barra de abajo). Si se acaba, pierdes una vida. Tienes 3 vidas.']]});
+const C=13,R=13,T=40,LW=C*T,LH=R*T+18;
+const NESTS=[1,3.5,6,8.5,11];
+const cv=$('cv'),ctx=cv.getContext('2d');let K=1;
+let lanes,frog,score,lives,level,nests,maxRow,timeLeft,state='idle',raf,lastT,dead=null,hop=null;
+function laneDefs(){const f=1+(level-1)*.16;return [
+ {y:1,k:'log',dir:1,v:1.0*f,len:3,gap:3.5},{y:2,k:'turtle',dir:-1,v:1.3*f,len:2,gap:2.5,dive:true},{y:3,k:'log',dir:1,v:1.6*f,len:5,gap:4},{y:4,k:'log',dir:1,v:.8*f,len:2.6,gap:3},{y:5,k:'turtle',dir:-1,v:1.1*f,len:3,gap:3,dive:true},
+ {y:7,k:'truck',dir:-1,v:.9*f,len:2,gap:5},{y:8,k:'car',dir:1,v:1.9*f,len:1,gap:5,c:'#f43f5e'},{y:9,k:'car',dir:-1,v:1.2*f,len:1,gap:3.5,c:'#fbbf24'},{y:10,k:'car',dir:1,v:1.0*f,len:1,gap:4,c:'#3b82f6'},{y:11,k:'car',dir:-1,v:1.5*f,len:1,gap:4.5,c:'#a855f7'}]}
+function build(){lanes=laneDefs().map(d=>{const n=Math.ceil((C+6)/(d.len+d.gap))+1;const off=Math.random()*(d.len+d.gap);return {...d,objs:Array.from({length:n},(_,i)=>({x:-3+off+i*(d.len+d.gap),ph:Math.random()*10}))}})}
+function fit(){const coarse=matchMedia('(pointer:coarse)').matches;const w=Math.min(innerWidth-24,560,(innerHeight-(coarse?300:210))*LW/LH);const dpr=devicePixelRatio||1;K=w/LW;cv.width=LW*K*dpr;cv.height=LH*K*dpr;cv.style.width=LW*K+'px';cv.style.height=LH*K+'px';ctx.setTransform(K*dpr,0,0,K*dpr,0,0);draw(0)}
+addEventListener('resize',fit);
+function reset(){score=0;lives=3;level=1;nests=[0,0,0,0,0];build();spawn();hud();state='idle';draw(0);overlay('Ranita','Lleva las ranas a las 5 charcas','Jugar')}
+function spawn(){frog={x:6,y:12,face:'up'};maxRow=12;timeLeft=30;dead=null;hop=null}
+function hud(){$('score').textContent=score;$('lvl').textContent=level;$('lives').textContent=lives;$('best').textContent=Math.max(S.getRecord('ranita')||0,score)}
+function overlay(t,p,btn){const o=$('ov');if(!t){o.classList.add('hidden');return}o.classList.remove('hidden');o.innerHTML=`<div><b>${t}</b><p>${p}</p>${btn?`<button class="btn primary big" type="button">${btn}</button>`:''}</div>`;const b=o.querySelector('button');if(b)b.onclick=e=>{e.stopPropagation();go()}}
+$('ov').addEventListener('click',()=>{if(state!=='run')go()});
+function go(){if(state==='over'){reset();return}overlay();state='run';$('pause').textContent='Pausa';lastT=performance.now();raf=requestAnimationFrame(tick)}
+function pause(){if(state==='run'){state='paused';cancelAnimationFrame(raf);overlay('En pausa','','Seguir');$('pause').textContent='Seguir'}else if(state==='paused')go()}
+$('pause').onclick=pause;$('restart').onclick=()=>{cancelAnimationFrame(raf);reset()};
+function jump(d){if(state==='idle'){go();return}if(state!=='run'||dead||hop)return;const [dx,dy]={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[d];
+ const nx=Math.max(0,Math.min(C-1,Math.round(frog.x)+dx*(dy?0:1)+(dy?frog.x-Math.round(frog.x):0))),ny=Math.max(0,Math.min(12,frog.y+dy));
+ hop={fx:frog.x,fy:frog.y,tx:dy?frog.x:Math.max(0,Math.min(C-1,frog.x+dx)),ty:ny,t:0};frog.face=d;S.sound('tap')}
+const turtleUnder=(o,l,t)=>!l.dive||!(o.diving=((t/1000+o.ph)%7)>5.6);
+function tick(t){if(state!=='run')return;const dt=Math.min(50,t-lastT)/1000;lastT=t;
+ for(const l of lanes){for(const o of l.objs){o.x+=l.dir*l.v*dt;const span=l.objs.length*(l.len+l.gap);if(l.dir>0&&o.x>C+3)o.x-=span;if(l.dir<0&&o.x+l.len<-3)o.x+=span}}
+ if(dead){dead.t+=dt;if(dead.t>.9){lives--;hud();if(lives<=0)return over();spawn()}draw(t);raf=requestAnimationFrame(tick);return}
+ if(hop){hop.t+=dt/.11;if(hop.t>=1){frog.x=hop.tx;frog.y=hop.ty;hop=null;land()}}
+ timeLeft-=dt;if(timeLeft<=0)die('¡Se acabó el tiempo!');
+ if(!hop&&!dead){const l=lanes.find(l=>l.y===frog.y);if(l&&(l.k==='log'||l.k==='turtle')){const o=l.objs.find(o=>frog.x+.5>o.x+.15&&frog.x+.5<o.x+l.len-.15&&turtleUnder(o,l,t));if(o)frog.x+=l.dir*l.v*dt;else die('splash');if(frog.x<-.4||frog.x>C-.6)die('splash')}
+  else if(l){const o=l.objs.find(o=>frog.x+.82>o.x&&frog.x+.18<o.x+l.len);if(o)die('crash')}}
+ draw(t);raf=requestAnimationFrame(tick)}
+function land(){if(frog.y<maxRow){score+=10*(12-frog.y<12?1:1);maxRow=frog.y;hud()}
+ if(frog.y===0){const i=NESTS.findIndex(n=>Math.abs(frog.x-n)<.75);if(i<0||nests[i]){die('crash');return}nests[i]=1;score+=50+Math.round(timeLeft)*5;S.sound('win');S.vibrate(30);hud();
+  if(nests.every(Boolean)){score+=1000;level++;nests=[0,0,0,0,0];build();S.confetti();hud();spawn();state='idle';cancelAnimationFrame(raf);draw(0);overlay('¡Nivel '+level+'!','+1000 puntos. Ahora todo va más rápido','Seguir');return}spawn()}}
+function die(k){if(dead)return;dead={k,t:0,x:frog.x,y:frog.y};S.sound(k==='splash'?'drop':'boom');S.vibrate([60,40,60])}
+function over(){state='over';cancelAnimationFrame(raf);draw(0);const r=S.record('ranita',score,'high');S.stat('ranita',r.isNew&&score>0?'win':'loss');hud();
+ S.result({title:'Fin de la partida',big:score+' puntos',sub:`Nivel ${level} · `+(r.isNew&&score>0?'¡nuevo récord!':'récord: '+r.best),win:r.isNew&&score>0,lose:!(r.isNew&&score>0),again:()=>reset()})}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}
+function draw(t){if(!lanes)return;
+ ctx.fillStyle='#14532d';ctx.fillRect(0,0,LW,T);NESTS.forEach((n,i)=>{ctx.fillStyle='#1e3a8a';ctx.fillRect((n-.2)*T,4,T*1.4,T-4);ctx.fillStyle='#15803d';ctx.beginPath();ctx.ellipse((n+.5)*T,T*.58,T*.45,T*.3,0,0,7);ctx.fill();if(nests[i])drawFrog((n)*T,0,'up',.9)});
+ ctx.fillStyle='#1d4ed8';ctx.fillRect(0,T,LW,5*T);ctx.strokeStyle='#ffffff22';ctx.lineWidth=2;for(let y=1;y<6;y++){ctx.beginPath();for(let x=0;x<=LW;x+=20)ctx.lineTo(x,y*T+T/2+Math.sin(x/20+(t||0)/400+y)*3);ctx.stroke()}
+ ctx.fillStyle='#6d28d9';ctx.fillRect(0,6*T,LW,T);ctx.fillStyle='#7c3aed';for(let x=0;x<LW;x+=16)ctx.fillRect(x,6*T+6+(x%32?10:0),8,4);
+ ctx.fillStyle='#1f2937';ctx.fillRect(0,7*T,LW,5*T);ctx.strokeStyle='#fbbf2499';ctx.setLineDash([18,16]);for(let y=8;y<12;y++){ctx.beginPath();ctx.moveTo(0,y*T);ctx.lineTo(LW,y*T);ctx.stroke()}ctx.setLineDash([]);
+ ctx.fillStyle='#6d28d9';ctx.fillRect(0,12*T,LW,T);ctx.fillStyle='#7c3aed';for(let x=0;x<LW;x+=16)ctx.fillRect(x,12*T+8+(x%32?12:0),8,4);
+ for(const l of lanes)for(const o of l.objs){const x=o.x*T,y=l.y*T;
+  if(l.k==='log'){ctx.fillStyle='#92400e';rr(x+2,y+6,l.len*T-4,T-12,12);ctx.fill();ctx.fillStyle='#b45309';ctx.fillRect(x+10,y+12,l.len*T-24,3);ctx.fillRect(x+16,y+T-17,l.len*T-40,3)}
+  else if(l.k==='turtle'){const dv=l.dive&&((((t||0)/1000+o.ph)%7)>4.8);const gone=l.dive&&((((t||0)/1000+o.ph)%7)>5.6);if(gone){ctx.fillStyle='#ffffff30';for(let i=0;i<l.len;i++){ctx.beginPath();ctx.arc(x+i*T+T/2,y+T/2,6,0,7);ctx.fill()}continue}
+   for(let i=0;i<l.len;i++){const cx=x+i*T+T/2,cy=y+T/2;ctx.fillStyle=dv?'#14532d':'#16a34a';ctx.beginPath();ctx.arc(cx,cy,T*.4,0,7);ctx.fill();ctx.fillStyle=dv?'#166534':'#4ade80';ctx.beginPath();ctx.arc(cx,cy,T*.24,0,7);ctx.fill();ctx.fillStyle='#16a34a';ctx.beginPath();ctx.arc(cx+l.dir*T*.42,cy,T*.12,0,7);ctx.fill()}}
+  else if(l.k==='truck'){ctx.fillStyle='#e2e8f0';rr(x+4,y+7,l.len*T-8,T-14,6);ctx.fill();ctx.fillStyle='#0ea5e9';rr(x+(l.dir<0?4:l.len*T-26),y+7,22,T-14,6);ctx.fill();ctx.fillStyle='#111';ctx.fillRect(x+12,y+4,10,4);ctx.fillRect(x+l.len*T-24,y+4,10,4);ctx.fillRect(x+12,y+T-8,10,4);ctx.fillRect(x+l.len*T-24,y+T-8,10,4)}
+  else{ctx.fillStyle='#111';ctx.fillRect(x+6,y+5,8,5);ctx.fillRect(x+T-14,y+5,8,5);ctx.fillRect(x+6,y+T-10,8,5);ctx.fillRect(x+T-14,y+T-10,8,5);ctx.fillStyle=l.c;rr(x+3,y+9,T-6,T-18,8);ctx.fill();ctx.fillStyle='#bae6fd';rr(x+(l.dir>0?T-16:8),y+13,8,T-26,3);ctx.fill()}}
+ if(frog){if(dead){const x=dead.x*T,y=dead.y*T;ctx.globalAlpha=1-dead.t;if(dead.k==='splash'){ctx.strokeStyle='#fff';ctx.lineWidth=3;for(let i=1;i<4;i++){ctx.beginPath();ctx.arc(x+T/2,y+T/2,i*8*(.5+dead.t),0,7);ctx.stroke()}}else{ctx.fillStyle='#f43f5e';ctx.font='700 30px Fredoka,system-ui';ctx.textAlign='center';ctx.fillText('✕',x+T/2,y+T*.75);ctx.textAlign='left'}ctx.globalAlpha=1}
+  else{let x=frog.x,y=frog.y,s=1;if(hop){const k=hop.t;x=hop.fx+(hop.tx-hop.fx)*k;y=hop.fy+(hop.ty-hop.fy)*k;s=1+Math.sin(k*Math.PI)*.25}drawFrog(x*T,y*T,frog.face,s)}}
+ ctx.fillStyle='#0b1220';ctx.fillRect(0,R*T,LW,18);const tl=Math.max(0,timeLeft||0)/30;ctx.fillStyle=tl<.3?'#f43f5e':'#fbbf24';rr(6,R*T+5,(LW-12)*tl,8,4);ctx.fill()}
+function drawFrog(x,y,face,s){ctx.save();ctx.translate(x+T/2,y+T/2);ctx.rotate({up:0,right:Math.PI/2,down:Math.PI,left:-Math.PI/2}[face]);ctx.scale(s,s);
+ ctx.fillStyle='#22c55e';for(const [a,b] of [[-13,-9],[13,-9],[-13,11],[13,11]]){ctx.beginPath();ctx.ellipse(a,b,5,7,0,0,7);ctx.fill()}
+ ctx.fillStyle='#4ade80';ctx.beginPath();ctx.ellipse(0,2,11,13,0,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-6,-9,5,0,7);ctx.arc(6,-9,5,0,7);ctx.fill();ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(-6,-10,2.4,0,7);ctx.arc(6,-10,2.4,0,7);ctx.fill();ctx.restore()}
+const KM={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right'};
+document.addEventListener('keydown',e=>{if(document.querySelector('.modal'))return;const d=KM[e.key]||KM[e.key.toLowerCase()];if(d){e.preventDefault();if(!e.repeat)jump(d)}else if(e.key===' '||e.key==='p'){e.preventDefault();if(state==='run')pause();else go()}});
+S.swipe($('st'),jump,16);
+$('st').addEventListener('click',e=>{if(state==='run'&&e.pointerType!=='mouse'){}});
+document.querySelectorAll('#dpad button').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();jump(b.dataset.d)}));
+fit();reset();
+}
+</script>
+</body>
+</html>

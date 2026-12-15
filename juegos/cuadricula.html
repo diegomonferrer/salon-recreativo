@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cuadrícula de memoria · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Cuadrícula de memoria, juego de entrenamiento mental: unas casillas se iluminan un instante y tienes que tocarlas de memoria. La dificultad se adapta a cómo juegas, con 12 rondas, puntos y récord.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.gb{width:min(90vw,460px);aspect-ratio:1;display:grid;gap:8px;padding:10px;border-radius:24px;background:#9a3412;box-shadow:var(--shadow);transition:transform .5s}
+.tl{border:0;border-radius:12px;background:#fed7aa33;cursor:pointer;transition:background .2s,transform .15s;padding:0}
+.tl.lit{background:#fde68a;box-shadow:0 0 18px #fde68a}
+.tl.ok{background:#2dd4bf}
+.tl.bad{background:#f43f5e}
+.tl.miss{background:#fde68a88}
+.tl:active{transform:scale(.94)}
+.gb.lock .tl{cursor:default}
+.dots{display:flex;gap:6px;justify-content:center}
+.dots i{width:12px;height:12px;border-radius:50%;background:var(--line)}
+.dots i.ok{background:var(--teal)}.dots i.ko{background:var(--rose)}.dots i.cur{outline:2px solid var(--amber)}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Cuadrícula de memoria</h2>
+  <p style="margin:0;color:var(--muted)">Memoriza las casillas que se iluminan y tócalas después. 12 rondas: la dificultad sube si aciertas y baja si fallas.</p>
+  <p id="recs" style="margin:0;color:var(--muted);font-size:14px"></p>
+  <button class="btn primary big" id="go" type="button">Empezar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip">Puntos <b id="score">0</b></span><span class="chip">Casillas <b id="kk">3</b></span><span class="chip">Récord <b id="best">0</b></span></div>
+  <div class="dots" id="dots"></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="gb lock" id="gb"></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'cuadricula',title:'Cuadrícula de memoria',steps:[
+ ['Mira con atención','Al empezar cada ronda se iluminan algunas casillas durante un momento.'],
+ ['Tócalas de memoria','Cuando se apaguen, toca las mismas casillas, en el orden que quieras.'],
+ ['Aciertos y fallos','Las casillas bien tocadas se ponen verdes. Si tocas una que no era, se pone roja y la ronda se da por fallada (verás en amarillo las que faltaban).'],
+ ['Se adapta a ti','Si aciertas, la siguiente ronda tiene una casilla más (y el tablero crece). Si fallas, una menos.'],
+ ['Puntos','Cada ronda superada suma 10 puntos por casilla. Son 12 rondas. ¡Bate tu récord!']]});
+const rec=()=>S.getRecord('mente-cuadricula')||0;$('recs').textContent=rec()?`Tu récord: ${rec()} puntos`:'';
+let n,k,round,score,res,target,found,phase;
+$('go').onclick=()=>{$('setup').classList.add('hidden');$('play').classList.remove('hidden');n=3;k=3;round=0;score=0;res=[];next()};
+function sizeFor(k){return k<=4?3:k<=6?4:k<=9?5:k<=12?6:7}
+async function next(){if(round>=12)return end();round++;n=sizeFor(k);phase='show';found=new Set();
+ const gb=$('gb');gb.style.gridTemplateColumns=`repeat(${n},1fr)`;gb.innerHTML=Array.from({length:n*n},(_,i)=>`<button type="button" class="tl" data-i="${i}" aria-label="Casilla"></button>`).join('');gb.classList.add('lock');
+ gb.querySelectorAll('.tl').forEach(b=>b.onclick=()=>tap(+b.dataset.i));target=new Set(S.shuffle([...Array(n*n).keys()]).slice(0,k));hud();
+ $('status').textContent='Memoriza…';await S.wait(600);target.forEach(i=>gb.children[i].classList.add('lit'));S.sound('flip');await S.wait(900+k*110);
+ target.forEach(i=>gb.children[i].classList.remove('lit'));phase='input';gb.classList.remove('lock');$('status').textContent=`Toca las ${k} casillas`}
+function tap(i){if(phase!=='input'||found.has(i))return;const e=$('gb').children[i];
+ if(target.has(i)){found.add(i);e.classList.add('ok');S.sound('pop');if(found.size===target.size){phase='wait';score+=10*k;res.push(1);S.vibrate(15);$('status').textContent='¡Perfecto!';k++;hud();setTimeout(next,800)}}
+ else{phase='wait';e.classList.add('bad');S.sound('error');S.vibrate(40);target.forEach(t=>{if(!found.has(t))$('gb').children[t].classList.add('miss')});res.push(0);$('status').textContent='¡Uy! Esa no era';k=Math.max(3,k-1);hud();setTimeout(next,1300)}}
+function hud(){$('score').textContent=score;$('kk').textContent=k;$('best').textContent=Math.max(rec(),score);$('dots').innerHTML=Array.from({length:12},(_,i)=>`<i class="${res[i]===1?'ok':res[i]===0?'ko':''}${i===round-1?' cur':''}"></i>`).join('')}
+function end(){const r=S.record('mente-cuadricula',score,'high');S.stat('cuadricula',r.isNew?'win':'loss');const ok=res.filter(x=>x).length;
+ S.result({title:'¡Memoria a prueba!',big:score+' puntos',sub:`${ok} de 12 rondas superadas · máximo: ${k-1>3?k-1:k} casillas · `+(r.isNew?'¡nuevo récord!':'récord: '+r.best),win:r.isNew,again:()=>$('go').click()})}
+}
+</script>
+</body>
+</html>

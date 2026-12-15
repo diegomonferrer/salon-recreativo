@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ahorcado · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="El ahorcado en castellano: adivina la palabra letra a letra antes de seis fallos. Ocho categorías (animales, comida, países, profesiones, deportes, casa, naturaleza y marketing) o modo a dos jugadores en el que uno escribe la palabra. Teclado con Ñ, pistas y racha de aciertos.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.hz{width:100%;max-width:760px;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:16px;align-items:center}
+@media(max-width:640px){.hz{grid-template-columns:1fr}}
+.gal{background:var(--surface);border:1px solid var(--line);border-radius:var(--r2);padding:10px;max-width:300px;width:100%;margin:0 auto}
+.gal svg{width:100%;display:block}
+.gal .st{stroke:var(--muted);stroke-width:6;stroke-linecap:round;fill:none}
+.gal .pt{stroke:var(--rose);stroke-width:6;stroke-linecap:round;fill:none;stroke-dasharray:200;stroke-dashoffset:200;transition:stroke-dashoffset .45s}
+.gal .pt.on{stroke-dashoffset:0}
+.gal.saved .pt{stroke:var(--teal)}
+.cat{font:600 14px var(--fb);color:var(--muted);text-align:center}
+.word{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin:8px 0}
+.wd{display:flex;gap:5px}
+.lt{width:clamp(26px,6.4vw,40px);height:clamp(36px,8.5vw,52px);border-bottom:4px solid var(--ink);display:grid;place-items:end center;font:700 clamp(22px,5.6vw,34px) var(--fd);padding-bottom:2px}
+.lt.show{animation:pp .25s}
+.lt.miss{color:var(--rose)}
+@keyframes pp{50%{transform:translateY(-6px)}}
+.kb{display:grid;gap:6px;width:100%;max-width:640px}
+.kr{display:flex;justify-content:center;gap:5px}
+.k{flex:1;max-width:52px;min-height:50px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font:700 18px var(--fd);cursor:pointer;color:var(--ink);padding:0}
+.k:hover{background:var(--surface2)}
+.k.ok{background:var(--teal);border-color:var(--teal);color:#fff}
+.k.ko{background:var(--surface2);color:var(--muted);opacity:.55}
+.lives{display:flex;gap:5px;justify-content:center}
+.lives i{width:14px;height:14px;border-radius:50%;background:var(--rose)}
+.lives i.off{background:var(--line)}
+input.tx{width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:16px var(--fb);padding:0 14px}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Modo</label><div id="sMode"></div></div>
+  <div class="row" id="rowCat"><label class="t">Categoría</label><div id="sCat"></div></div>
+  <div class="row hidden" id="row2p"><label class="t" for="secret">Jugador 1: escribe la palabra secreta (sin que mire el otro)</label><input class="tx" id="secret" type="password" autocomplete="off" maxlength="24" placeholder="Por ejemplo: vacaciones"><label class="t" for="hint">Pista (opcional)</label><input class="tx" id="hint" type="text" autocomplete="off" maxlength="40" placeholder="Por ejemplo: lo que todos esperamos en agosto"></div>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip">Racha <b id="streak">0</b></span><span class="chip">Mejor racha <b id="best">0</b></span></div>
+  <div class="hz">
+   <div class="gal" id="gal"><svg viewBox="0 0 200 220" aria-hidden="true">
+    <path class="st" d="M20 208h110M50 208V14h90v22"/><path class="st" d="M50 52 86 14"/>
+    <circle class="pt" cx="140" cy="54" r="18"/><path class="pt" d="M140 72v58"/><path class="pt" d="M140 88 116 112"/><path class="pt" d="M140 88l24 24"/><path class="pt" d="m140 130-20 38"/><path class="pt" d="m140 130 20 38"/>
+   </svg></div>
+   <div style="display:grid;gap:10px">
+    <div class="cat" id="cat"></div>
+    <div class="word" id="word" aria-live="polite"></div>
+    <div class="lives" id="lives" aria-label="Fallos"></div>
+    <div class="actions"><button class="btn" id="clue" type="button">Pista (cuesta 1 fallo)</button></div>
+   </div>
+  </div>
+  <div class="kb" id="kb"></div>
+  <div class="actions"><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/online.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'ahorcado',title:'Ahorcado',steps:[
+ ['Elige el modo','Contra la máquina: ella elige una palabra de la categoría que quieras (o de cualquiera). A dos jugadores: el jugador 1 escribe la palabra secreta y, si quiere, una pista; el jugador 2 la adivina.'],
+ ['Adivina letra a letra','Toca una letra del teclado de pantalla o escríbela con el teclado del ordenador. Las tildes no importan: la A destapa también la Á.'],
+ ['Aciertos y fallos','Si la letra está en la palabra, aparece en todos sus huecos. Si no, se dibuja una parte del muñeco. Con 6 fallos se acaba la partida.'],
+ ['Usa la pista con cabeza','El botón «Pista» destapa una letra a cambio de un fallo.'],
+ ['Haz racha','Contra la máquina, cada palabra acertada suma a tu racha. Si fallas una, la racha vuelve a cero. La mejor queda guardada.']]});
+const WB={
+'Animales':['elefante','jirafa','cocodrilo','mariposa','pingüino','canguro','tortuga','delfín','murciélago','hipopótamo','rinoceronte','ardilla','búho','camaleón','flamenco','leopardo','medusa','pulpo','salamandra','tiburón','golondrina','erizo','gacela','lagartija'],
+'Comida':['paella','croqueta','tortilla','gazpacho','empanada','macarrones','albóndigas','churros','horchata','ensaladilla','lentejas','fideuá','berenjena','aguacate','mandarina','chocolate','magdalena','calabacín','alcachofa','sandía','arroz al horno','turrón'],
+'Países':['Argentina','Australia','Dinamarca','Finlandia','Marruecos','Noruega','Portugal','Tailandia','Venezuela','Colombia','Islandia','Japón','Canadá','Egipto','Irlanda','Grecia','Uruguay','Suecia','Vietnam','Croacia','Nueva Zelanda','Costa Rica'],
+'Profesiones':['arquitecta','bombero','carpintero','cocinera','dentista','electricista','enfermero','farmacéutica','fontanero','periodista','astronauta','bibliotecaria','catedrático','veterinaria','panadero','socorrista','traductora','jardinero','piloto','profesora','fisioterapeuta'],
+'Deportes':['baloncesto','balonmano','atletismo','natación','ciclismo','escalada','esgrima','gimnasia','piragüismo','waterpolo','voleibol','bádminton','petanca','senderismo','triatlón','patinaje','equitación','tenis de mesa','pelota valenciana'],
+'Casa':['lavadora','frigorífico','microondas','estantería','almohada','cortina','escalera','persiana','aspiradora','tostadora','lámpara','armario','chimenea','bañera','despertador','sartén','cafetera','alfombra','ventilador','perchero'],
+'Naturaleza':['montaña','cascada','volcán','desierto','arcoíris','relámpago','glaciar','acantilado','girasol','amapola','bosque','tormenta','huracán','manantial','archipiélago','pradera','estrella','galaxia','eclipse','marea'],
+'Marketing':['segmentación','posicionamiento','fidelización','publicidad','distribución','consumidor','patrocinio','eslogan','embalaje','franquicia','logotipo','estrategia','mercado','promoción','competencia','encuesta','rebajas','escaparate','marca blanca','cuota de mercado']};
+const norm=c=>c.toLowerCase().replace(/[áàä]/g,'a').replace(/[éèë]/g,'e').replace(/[íìï]/g,'i').replace(/[óòö]/g,'o').replace(/[úùü]/g,'u');
+const ROWS=['qwertyuiop','asdfghjklñ','zxcvbnm'];
+const pref=S.store.get('ahor',{m:'cpu',c:'todas'});
+const sMode=S.seg($('sMode'),[{v:'cpu',l:'Contra la máquina'},{v:'2p',l:'2 jugadores'},{v:'online',l:'En línea'}],pref.m,v=>{$('rowCat').classList.toggle('hidden',v!=='cpu');$('row2p').classList.toggle('hidden',v!=='2p')});
+const sCat=S.seg($('sCat'),[{v:'todas',l:'Todas'},...Object.keys(WB).map(k=>({v:k,l:k}))],pref.c);
+$('rowCat').classList.toggle('hidden',pref.m!=='cpu');$('row2p').classList.toggle('hidden',pref.m!=='2p');
+let cfg,word,cat,hint,guessed,errors,over,streak=0,used=new Set();
+let ON=false,MY=0,SET=0,SC=[0,0],OW='',OH='';const on=()=>ON;
+const opN=()=>Online.nameOf(1-MY);
+const OL={game:'ahorcado',min:2,max:2,onStart:info=>{ON=true;MY=info.seat;SET=0;SC=[0,0];cfg={m:'online',c:'todas'};$('setup').classList.add('hidden');$('play').classList.remove('hidden');
+ Online.onState(m=>{if(m.t==='word'){document.querySelectorAll('.modal').forEach(e=>e.remove());SET=1-MY;OW=m.w;OH=m.h;newGame()}else if(m.t==='g'){if(m.clue)errors++;guess(m.c,!!m.clue,true)}});startRound()}};
+function ohud(){if(!ON)return;$('streak').parentElement.innerHTML=`Tú <b id="streak">${SC[MY]}</b>`;$('best').parentElement.innerHTML=`${opN()} <b id="best">${SC[1-MY]}</b>`}
+function startRound(){ohud();$('word').innerHTML='';$('kb').innerHTML='';$('cat').textContent='';$('lives').innerHTML='';document.querySelectorAll('.pt').forEach(p=>p.classList.remove('on'));
+ if(MY!==SET){$('cat').textContent=opN()+' está pensando una palabra…';return}
+ const box=S.modal({title:'Escribe la palabra secreta',html:`<p style="margin:0 0 10px;color:var(--muted)">${opN()} tendrá que adivinarla.</p><input id="owW" type="password" maxlength="24" autocomplete="off" placeholder="Palabra" style="width:100%;min-height:50px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 18px var(--fb);padding:0 14px;margin-bottom:8px"><input id="owH" maxlength="40" autocomplete="off" placeholder="Pista (opcional)" style="width:100%;min-height:50px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:16px var(--fb);padding:0 14px">`,buttons:[{label:'Enviar palabra',primary:true}],dismiss:false});
+ const b=box.el.querySelector('.acts .btn');b.onclick=()=>{const w=box.el.querySelector('#owW').value.trim().replace(/\s+/g,' ');if(!/^[a-záéíóúüñ ]{2,24}$/i.test(w)||!/[a-zñ]/i.test(norm(w))){S.toast('Escribe una palabra solo con letras');return}OW=w.toLowerCase();OH=box.el.querySelector('#owH').value.trim();box.close();Online.send({t:'word',w:OW,h:OH});newGame()}}
+Online.autoJoin(OL);
+$('go').onclick=()=>{cfg={m:sMode.get(),c:sCat.get()};if(cfg.m==='online'){Online.open(OL);return}
+ if(cfg.m==='2p'){const w=$('secret').value.trim().replace(/\s+/g,' ');if(!/^[a-záéíóúüñ ]{2,24}$/i.test(w)||!/[a-zñ]/i.test(norm(w))){S.toast('Escribe una palabra solo con letras (puede llevar espacios)');return}}
+ S.store.set('ahor',cfg);$('setup').classList.add('hidden');$('play').classList.remove('hidden');streak=0;newGame()};
+$('opts').onclick=()=>{if(ON){Online.leave();ON=false}$('play').classList.add('hidden');$('setup').classList.remove('hidden');$('secret').value='';$('hint').value=''};
+$('clue').onclick=()=>{if(over||errors>=5||(ON&&MY===SET))return;const miss=[...new Set([...norm(word)].filter(c=>/[a-zñ]/.test(c)&&!guessed.has(c)))];if(!miss.length)return;const c=miss[Math.random()*miss.length|0];errors++;if(ON)Online.send({t:'g',c,clue:1});guess(c,true,true)};
+function newGame(){over=false;errors=0;guessed=new Set();
+ if(ON){word=OW;hint=OH;cat=MY===SET?'Tu palabra: '+OW.toUpperCase()+' · '+opN()+' está adivinando':(hint?'Pista: '+hint:'Palabra de '+opN())}
+ else if(cfg.m==='2p'){word=$('secret').value.trim().replace(/\s+/g,' ').toLowerCase();hint=$('hint').value.trim();cat=hint?'Pista: '+hint:'Palabra secreta del jugador 1'}
+ else{const cats=cfg.c==='todas'?Object.keys(WB):[cfg.c];let w,c,t=0;do{c=cats[Math.random()*cats.length|0];w=WB[c][Math.random()*WB[c].length|0];t++}while(used.has(w)&&t<60);used.add(w);word=w.toLowerCase();cat='Categoría: '+c}
+ $('cat').textContent=cat;$('gal').classList.remove('saved');document.querySelectorAll('.pt').forEach(p=>p.classList.remove('on'));
+ $('best').textContent=S.getRecord('ahorcado-racha')||0;$('streak').textContent=streak;
+ $('kb').innerHTML=ROWS.map(r=>`<div class="kr">${[...r].map(k=>`<button type="button" class="k" data-k="${k}">${k.toUpperCase()}</button>`).join('')}</div>`).join('');
+ $('kb').querySelectorAll('.k').forEach(b=>b.onclick=()=>guess(b.dataset.k));if(ON&&MY===SET)$('kb').style.opacity='.45';else $('kb').style.opacity='';ohud();renderWord();renderLives()}
+function renderWord(reveal){const N=norm(word);$('word').innerHTML=word.split(' ').map((w,wi)=>{const off=word.split(' ').slice(0,wi).join(' ').length+(wi?1:0);return `<div class="wd">${[...w].map((ch,i)=>{const n=N[off+i];const shown=guessed.has(n);return `<span class="lt${shown?' show':''}${reveal&&!shown?' miss':''}">${shown||reveal?ch.toUpperCase():''}</span>`}).join('')}</div>`}).join('')}
+function renderLives(){$('lives').innerHTML=Array.from({length:6},(_,i)=>`<i class="${i<errors?'off':''}"></i>`).join('');document.querySelectorAll('.pt').forEach((p,i)=>p.classList.toggle('on',i<errors));$('clue').disabled=over||errors>=5}
+function guess(c,isClue,remote){if(over||guessed.has(c))return;if(ON&&!remote){if(MY===SET)return;Online.send({t:'g',c})}guessed.add(c);const hit=norm(word).includes(c);const b=$('kb').querySelector(`[data-k="${c}"]`);if(b){b.classList.add(hit?'ok':'ko');b.disabled=true}
+ if(hit){S.sound(isClue?'flip':'pop')}else{errors++;S.sound('error');S.vibrate(30)}
+ renderWord();renderLives();
+ const done=[...norm(word)].every(ch=>!/[a-zñ]/.test(ch)||guessed.has(ch));
+ if(done)end(true);else if(errors>=6)end(false)}
+function end(win){over=true;renderLives();if(!win)renderWord(true);else $('gal').classList.add('saved');
+ if(ON){const g=1-SET;if(win)SC[g]++;else SC[SET]++;ohud();const iWin=(MY===g)===win;S.stat('ahorcado',iWin?'win':'loss');setTimeout(()=>S.result({title:MY===g?(win?'¡Acertaste!':'¡Ahorcado!'):(win?opN()+' la ha acertado':'¡'+opN()+' no la ha acertado!'),big:word.toUpperCase(),sub:`Marcador: tú ${SC[MY]} – ${SC[1-MY]} ${opN()}. En la siguiente ronda se cambian los papeles.`,win:iWin,lose:!iWin,again:()=>{SET=1-SET;startRound()},menu:()=>$('opts').click()}),win?500:900);return}
+ if(cfg.m==='cpu'){streak=win?streak+1:0;$('streak').textContent=streak;if(win)S.record('ahorcado-racha',streak,'high');$('best').textContent=S.getRecord('ahorcado-racha')||0}
+ S.stat('ahorcado',win?'win':'loss');
+ setTimeout(()=>S.result({title:win?'¡Acertaste!':'¡Ahorcado!',big:word.toUpperCase(),sub:win?(cfg.m==='cpu'?`Racha: ${streak}`:`Con ${errors} fallo${errors===1?'':'s'}`):'Era esta palabra. ¡A por la siguiente!',win,lose:!win,again:cfg.m==='2p'?()=>$('opts').click():newGame,menu:cfg.m==='2p'?null:()=>$('opts').click()}),win?500:900)}
+document.addEventListener('keydown',e=>{if($('play').classList.contains('hidden')||document.querySelector('.modal')||e.ctrlKey||e.metaKey)return;const k=norm(e.key);if(/^[a-zñ]$/.test(k))guess(k)});
+}
+</script>
+</body>
+</html>

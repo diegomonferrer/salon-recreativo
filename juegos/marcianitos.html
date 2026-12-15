@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Marcianitos · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Marcianitos, matamarcianos arcade al estilo de los clásicos de invasores espaciales: dispara a las oleadas de marcianos pixelados antes de que lleguen abajo, protégete tras los escudos y caza la nave misteriosa. Controles táctiles con disparo automático y teclado, y récord.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.st{position:relative;border-radius:20px;overflow:hidden;box-shadow:var(--shadow);touch-action:none}
+canvas{display:block}
+.ov{position:absolute;inset:0;display:grid;place-items:center;background:#030712cc;color:#fff;text-align:center;padding:14px}
+.ov b{display:block;font:700 36px var(--fd)}
+.ov p{margin:6px 0 12px;opacity:.85}
+</style>
+</head>
+<body>
+<main class="game">
+ <div class="hud"><span class="chip">Puntos <b id="score">0</b></span><span class="chip">Oleada <b id="wave">1</b></span><span class="chip">Vidas <b id="lives">3</b></span><span class="chip">Récord <b id="best">0</b></span></div>
+ <div class="st" id="st"><canvas id="cv"></canvas><div class="ov" id="ov"></div></div>
+ <p style="color:var(--muted);font-size:13px;margin:0;text-align:center">Móvil: mantén el dedo sobre la pantalla para mover la nave y disparar. Teclado: flechas y espacio.</p>
+ <div class="actions"><button class="btn" id="pause" type="button">Pausa</button><button class="btn" id="restart" type="button">Reiniciar</button></div>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'marcianitos',title:'Marcianitos',steps:[
+ ['Defiende la Tierra','Una oleada de marcianos baja poco a poco. Destrúyelos a todos antes de que lleguen abajo.'],
+ ['Mueve y dispara','En el ordenador: flechas (o A y D) para moverte y espacio para disparar. En el móvil: mantén el dedo sobre la pantalla; la nave lo sigue y dispara sola.'],
+ ['Un disparo cada vez','Solo puedes tener un disparo en el aire: apunta bien.'],
+ ['Escudos','Los bloques verdes te protegen, pero se van rompiendo con los disparos (los tuyos también).'],
+ ['Puntos','Los marcianos de arriba valen más (30), los del medio 20 y los de abajo 10. La nave misteriosa que cruza a veces por arriba vale entre 50 y 300.'],
+ ['Oleadas','Cuantos menos marcianos quedan, más rápido se mueven. Cada oleada empieza más abajo. Tienes 3 vidas.']]});
+const LW=480,LH=640,PY=590;
+const SPR={a:[['...XX...','..XXXX..','.XX..XX.','.XXXXXX.','..X..X..','.X.XX.X.'],['...XX...','..XXXX..','.XX..XX.','.XXXXXX.','.X.XX.X.','X......X']],
+ b:[['..XXXX..','.XXXXXX.','XX.XX.XX','XXXXXXXX','.X....X.','X......X'],['..XXXX..','.XXXXXX.','XX.XX.XX','XXXXXXXX','..X..X..','.X....X.']],
+ c:[['X......X','.X.XX.X.','.XXXXXX.','XX.XX.XX','XXXXXXXX','..X..X..'],['.X....X.','X.XXXX.X','.XXXXXX.','XX.XX.XX','XXXXXXXX','.X....X.']]};
+const SCOL={a:'#f472b6',b:'#38bdf8',c:'#a3e635'},SPTS={a:30,b:20,c:10};
+const cv=$('cv'),ctx=cv.getContext('2d');let K=1;
+let ship,shot,aliens,abul,shields,ufo,score,lives,wave,state='idle',raf,lastT,stepT,dir,frame,parts,touch=null,keys={l:false,r:false,f:false},hitT=0,stars;
+function fit(){const w=Math.min(innerWidth-24,520,(innerHeight-230)*LW/LH);const dpr=devicePixelRatio||1;K=w/LW;cv.width=LW*K*dpr;cv.height=LH*K*dpr;cv.style.width=LW*K+'px';cv.style.height=LH*K+'px';ctx.setTransform(K*dpr,0,0,K*dpr,0,0);draw(0)}
+addEventListener('resize',fit);
+function reset(){score=0;lives=3;wave=1;stars=Array.from({length:60},()=>({x:Math.random()*LW,y:Math.random()*LH,s:Math.random()*1.6+.4}));buildShields();newWave();hud();state='idle';draw(0);overlay('Marcianitos','¡Que no lleguen abajo!','Jugar')}
+function newWave(){aliens=[];const rows=['a','b','b','c','c'];const top=90+Math.min(wave-1,5)*16;rows.forEach((k,r)=>{for(let c=0;c<9;c++)aliens.push({k,x:46+c*44,y:top+r*38,alive:true})});
+ ship={x:LW/2};shot=null;abul=[];ufo=null;parts=[];stepT=0;dir=1;frame=0;if(wave>1&&wave%3===1)buildShields()}
+function buildShields(){shields=[];for(let i=0;i<4;i++){const bx=58+i*104,by=500;for(let y=0;y<14;y++)for(let x=0;x<22;x++){if(y<3&&(x<3-y||x>18+y))continue;if(y>9&&x>6&&x<15)continue;shields.push({x:bx+x*3,y:by+y*3,on:true})}}}
+function hud(){$('score').textContent=score;$('wave').textContent=wave;$('lives').textContent=lives;$('best').textContent=Math.max(S.getRecord('marcianitos')||0,score)}
+function overlay(t,p,btn){const o=$('ov');if(!t){o.classList.add('hidden');return}o.classList.remove('hidden');o.innerHTML=`<div><b>${t}</b><p>${p}</p>${btn?`<button class="btn primary big" type="button">${btn}</button>`:''}</div>`;const b=o.querySelector('button');if(b)b.onclick=e=>{e.stopPropagation();go()}}
+$('ov').addEventListener('click',()=>{if(state!=='run')go()});
+function go(){if(state==='over'){reset();return}overlay();state='run';$('pause').textContent='Pausa';lastT=performance.now();raf=requestAnimationFrame(tick)}
+function pause(){if(state==='run'){state='paused';cancelAnimationFrame(raf);overlay('En pausa','','Seguir');$('pause').textContent='Seguir'}else if(state==='paused')go()}
+$('pause').onclick=pause;$('restart').onclick=()=>{cancelAnimationFrame(raf);reset()};
+function fire(){if(shot||hitT>0)return;shot={x:ship.x,y:PY-16};S.sound('tick')}
+function tick(t){if(state!=='run')return;const dt=Math.min(40,t-lastT)/16.67;lastT=t;
+ if(hitT>0){hitT-=dt;if(hitT<=0){if(lives<=0)return over()}}
+ else{if(keys.l)ship.x-=5*dt;if(keys.r)ship.x+=5*dt;if(touch!=null)ship.x+=Math.max(-7*dt,Math.min(7*dt,touch-ship.x));ship.x=Math.max(22,Math.min(LW-22,ship.x));if(keys.f||touch!=null)fire()}
+ const alive=aliens.filter(a=>a.alive);const interval=Math.max(2.2,40*alive.length/45)/(1+(wave-1)*.08);stepT+=dt;
+ if(stepT>=interval){stepT=0;frame^=1;S.sound('note',frame?110:98);let edge=false;for(const a of alive){if((dir>0&&a.x+18+8>LW-8)||(dir<0&&a.x-18-8<8)){edge=true;break}}
+  if(edge){dir=-dir;for(const a of alive)a.y+=16}else for(const a of alive)a.x+=8*dir;
+  for(const a of alive){if(a.y+12>=PY-10){lives=0;hud();return over()}for(const s of shields)if(s.on&&Math.abs(s.x-a.x)<18&&Math.abs(s.y-a.y)<14)s.on=false}}
+ const rate=.018+wave*.004+(45-alive.length)*.0006;if(Math.random()<rate*dt&&abul.length<3+wave){const cols={};for(const a of alive)if(!cols[a.x|0]||cols[a.x|0].y<a.y)cols[a.x|0]=a;const cs=Object.values(cols);const near=cs.filter(a=>Math.abs(a.x-ship.x)<90);const src=(near.length&&Math.random()<.5?near:cs)[Math.random()*(near.length&&Math.random()<.5?near.length:cs.length)|0];if(src)abul.push({x:src.x,y:src.y+14,ph:0})}
+ if(!ufo&&Math.random()<.0018*dt){const d=Math.random()<.5?1:-1;ufo={x:d>0?-30:LW+30,d}}
+ if(ufo){ufo.x+=ufo.d*2.2*dt;if(ufo.x<-40||ufo.x>LW+40)ufo=null}
+ if(shot){shot.y-=11*dt;if(shot.y<40)shot=null;else{
+  for(const a of alive){if(Math.abs(shot.x-a.x)<17&&Math.abs(shot.y-a.y)<13){a.alive=false;shot=null;score+=SPTS[a.k];boom(a.x,a.y,SCOL[a.k]);S.sound('pop');hud();break}}
+  if(shot&&ufo&&Math.abs(shot.x-ufo.x)<24&&Math.abs(shot.y-56)<12){const p=[50,100,150,300][Math.random()*4|0];score+=p;boom(ufo.x,56,'#f43f5e');S.sound('win');S.toast('+'+p,900);ufo=null;shot=null;hud()}
+  if(shot)for(const s of shields)if(s.on&&Math.abs(s.x+1.5-shot.x)<3&&Math.abs(s.y+1.5-shot.y)<6){erode(s.x,s.y,5);shot=null;break}}}
+ for(const b of abul){b.y+=(4.2+wave*.25)*dt;b.ph+=dt;
+  for(const s of shields)if(s.on&&Math.abs(s.x+1.5-b.x)<3&&Math.abs(s.y+1.5-b.y)<5){erode(s.x,s.y,6);b.dead=true;break}
+  if(!b.dead&&hitT<=0&&Math.abs(b.x-ship.x)<20&&b.y>PY-12&&b.y<PY+14){b.dead=true;lives--;hud();hitT=70;boom(ship.x,PY,'#2dd4bf',30);S.sound('boom');S.vibrate([80,40,120]);abul=[]}
+  if(shot&&!b.dead&&Math.abs(b.x-shot.x)<5&&Math.abs(b.y-shot.y)<10){b.dead=true;shot=null}
+  if(b.y>LH)b.dead=true}
+ abul=abul.filter(b=>!b.dead);
+ parts.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt});parts=parts.filter(p=>p.l>0);
+ if(!aliens.some(a=>a.alive)){wave++;score+=100;hud();S.sound('win');S.confetti();newWave();state='idle';cancelAnimationFrame(raf);draw(t);overlay('¡Oleada '+wave+'!','+100 puntos','Seguir');return}
+ draw(t);raf=requestAnimationFrame(tick)}
+function erode(x,y,r){for(const s of shields)if(s.on&&Math.hypot(s.x-x,s.y-y)<r+Math.random()*4)s.on=false}
+function boom(x,y,c,n=14){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=Math.random()*3+1;parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:24+Math.random()*12,c})}}
+function over(){state='over';cancelAnimationFrame(raf);draw(0);const r=S.record('marcianitos',score,'high');S.stat('marcianitos',r.isNew&&score>0?'win':'loss');hud();
+ S.result({title:'¡Invasión!',big:score+' puntos',sub:`Has llegado a la oleada ${wave} · `+(r.isNew&&score>0?'¡nuevo récord!':'récord: '+r.best),win:r.isNew&&score>0,lose:!(r.isNew&&score>0),again:()=>reset()})}
+function sprite(rows,x,y,px,col){ctx.fillStyle=col;const w=rows[0].length*px,h=rows.length*px;rows.forEach((r,j)=>{for(let i=0;i<r.length;i++)if(r[i]==='X')ctx.fillRect(x-w/2+i*px,y-h/2+j*px,px,px)})}
+function draw(t){ctx.fillStyle='#030712';ctx.fillRect(0,0,LW,LH);for(const s of stars||[]){ctx.fillStyle=`rgba(255,255,255,${.3+.3*Math.sin((t||0)/500+s.x)})`;ctx.fillRect(s.x,s.y,s.s,s.s)}
+ ctx.fillStyle='#ffffff12';ctx.fillRect(0,PY+26,LW,2);
+ if(ufo){ctx.fillStyle='#f43f5e';ctx.beginPath();ctx.ellipse(ufo.x,58,24,8,0,0,7);ctx.fill();ctx.fillStyle='#fda4af';ctx.beginPath();ctx.ellipse(ufo.x,51,11,8,0,Math.PI,0);ctx.fill();ctx.fillStyle='#fff';for(let i=-2;i<=2;i++)if((((t||0)/120|0)+i)%2===0)ctx.fillRect(ufo.x+i*8-1.5,57,3,3)}
+ for(const a of aliens||[])if(a.alive)sprite(SPR[a.k][frame],a.x,a.y,4,SCOL[a.k]);
+ for(const s of shields||[])if(s.on){ctx.fillStyle='#22c55e';ctx.fillRect(s.x,s.y,3,3)}
+ if(ship&&!(hitT>0&&((hitT|0)%10<5))){ctx.fillStyle='#2dd4bf';ctx.beginPath();ctx.moveTo(ship.x,PY-14);ctx.lineTo(ship.x+6,PY-6);ctx.lineTo(ship.x+20,PY+2);ctx.lineTo(ship.x+20,PY+12);ctx.lineTo(ship.x-20,PY+12);ctx.lineTo(ship.x-20,PY+2);ctx.lineTo(ship.x-6,PY-6);ctx.closePath();ctx.fill();ctx.fillStyle='#ccfbf1';ctx.fillRect(ship.x-2,PY-12,4,8)}
+ if(shot){ctx.fillStyle='#fde68a';ctx.fillRect(shot.x-1.5,shot.y-8,3,12)}
+ for(const b of abul||[]){ctx.strokeStyle='#fb7185';ctx.lineWidth=2.5;ctx.beginPath();for(let k=0;k<4;k++){ctx.lineTo(b.x+((k+(b.ph|0))%2?3:-3),b.y-10+k*4)}ctx.stroke()}
+ for(const p of parts||[]){ctx.globalAlpha=Math.min(1,p.l/20);ctx.fillStyle=p.c;ctx.fillRect(p.x-2,p.y-2,4,4)}ctx.globalAlpha=1;
+ for(let i=0;i<Math.max(0,lives-1);i++){ctx.fillStyle='#2dd4bf';ctx.fillRect(16+i*30,LH-24,22,8);ctx.fillRect(25+i*30,LH-29,4,6)}}
+document.addEventListener('keydown',e=>{if(document.querySelector('.modal'))return;const k=e.key;if(k==='ArrowLeft'||k==='a'){keys.l=true;e.preventDefault()}else if(k==='ArrowRight'||k==='d'){keys.r=true;e.preventDefault()}else if(k===' '){e.preventDefault();if(state!=='run'&&!e.repeat)go();else keys.f=true}else if(k==='p'||k==='P')pause()});
+document.addEventListener('keyup',e=>{const k=e.key;if(k==='ArrowLeft'||k==='a')keys.l=false;if(k==='ArrowRight'||k==='d')keys.r=false;if(k===' ')keys.f=false});
+const lx=e=>{const r=cv.getBoundingClientRect();return (e.clientX-r.left)/K};
+cv.addEventListener('pointerdown',e=>{if(state!=='run')return;cv.setPointerCapture(e.pointerId);touch=lx(e)});
+cv.addEventListener('pointermove',e=>{if(touch!=null)touch=lx(e)});
+['pointerup','pointercancel'].forEach(ev=>cv.addEventListener(ev,()=>touch=null));
+fit();reset();
+}
+</script>
+</body>
+</html>

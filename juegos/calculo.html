@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cálculo veloz · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Cálculo veloz, juego de cálculo mental: resuelve las operaciones de las gotas antes de que caigan al agua. Sumas, restas, multiplicaciones y divisiones cada vez más rápidas, gota dorada que limpia la pantalla, teclado numérico en pantalla y récord.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.sky{position:relative;width:min(94vw,520px);height:min(46vh,480px);border-radius:24px;overflow:hidden;background:linear-gradient(#1e1b4b,#3b82f6 140%);box-shadow:var(--shadow)}
+.drop{position:absolute;width:96px;height:96px;margin-left:-48px;display:grid;place-items:center;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:radial-gradient(circle at 35% 30%,#e0f2fe,#38bdf8 60%,#0284c7);color:#0c4a6e;font:700 21px var(--fd);box-shadow:0 6px 16px #0006;text-align:center;line-height:1.05}
+.drop.gold{background:radial-gradient(circle at 35% 30%,#fef9c3,#fbbf24 60%,#d97706);color:#78350f}
+.drop.pop{animation:dpop .3s forwards}
+@keyframes dpop{to{transform:scale(1.6);opacity:0}}
+.water{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#38bdf8cc,#0369a1);transition:height .5s}
+.water::before{content:"";position:absolute;left:0;right:0;top:-8px;height:16px;background:radial-gradient(ellipse at 50% 100%,#38bdf8cc 60%,transparent 62%) 0 0/40px 16px repeat-x;animation:wave 2s linear infinite}
+@keyframes wave{to{background-position:40px 0}}
+.inp{width:min(94vw,520px);display:flex;gap:8px;align-items:center}
+.inp output{flex:1;min-height:54px;border-radius:14px;background:var(--surface);border:2px solid var(--line);font:700 28px var(--fd);display:grid;place-items:center}
+.pad{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;width:min(94vw,520px)}
+.pad button{min-height:54px;border-radius:14px;border:1px solid var(--line);background:var(--surface);font:700 22px var(--fd);cursor:pointer;color:var(--ink)}
+.pad button.ok{background:var(--teal);color:#fff;border-color:var(--teal);grid-column:span 2}
+.pad button:active{transform:scale(.95)}
+.ov{position:absolute;inset:0;display:grid;place-items:center;background:#0b122099;color:#fff;text-align:center;padding:14px}
+.ov b{display:block;font:700 30px var(--fd)}
+</style>
+</head>
+<body>
+<main class="game">
+ <div class="hud"><span class="chip">Puntos <b id="score">0</b></span><span class="chip">Nivel <b id="lvl">1</b></span><span class="chip">Fallos <b id="miss">0/3</b></span><span class="chip">Récord <b id="best">0</b></span></div>
+ <div class="sky" id="sky"><div class="water" id="water" style="height:14px"></div><div class="ov" id="ov"><div><b>Cálculo veloz</b><p>Resuelve las gotas antes de que caigan al agua</p><button class="btn primary big" id="go" type="button">Empezar</button></div></div></div>
+ <div class="inp"><output id="out" aria-live="polite"></output></div>
+ <div class="pad" id="pad"></div>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'calculo',title:'Cálculo veloz',steps:[
+ ['Caen gotas con operaciones','Cada gota lleva una cuenta (suma, resta, multiplicación o división). Van cayendo hacia el agua.'],
+ ['Escribe el resultado','Con el teclado de la pantalla o el del ordenador, y pulsa «OK» (o Intro). Desaparece la gota cuyo resultado coincida.'],
+ ['La gota dorada','Si resuelves una gota dorada, se limpian todas las gotas de la pantalla.'],
+ ['No dejes que caigan','Cada gota que llega al agua sube el nivel del agua. A la tercera, se acaba la partida.'],
+ ['Cada vez más difícil','Las gotas caen más rápido y las cuentas se complican a medida que sumas puntos.']]});
+$('pad').innerHTML=['7','8','9','4','5','6','1','2','3','0','⌫','OK'].map(k=>`<button type="button" class="${k==='OK'?'ok':''}" data-k="${k}">${k}</button>`).join('');
+let drops,typed,score,miss,lvl,run=false,lastT,spawnT,nextSpawn,elapsed;
+const sky=$('sky');
+$('go').onclick=start;
+function start(){drops.forEach?.(d=>d.el.remove());drops=[];typed='';score=0;miss=0;lvl=1;elapsed=0;spawnT=0;nextSpawn=400;$('ov').classList.add('hidden');run=true;lastT=performance.now();hud();requestAnimationFrame(loop)}
+drops=[];
+function eq(){const r=(a,b)=>a+Math.floor(Math.random()*(b-a+1));const ops=lvl<2?['+']:lvl<3?['+','-']:lvl<5?['+','-','×']:['+','-','×','÷'];const op=ops[Math.random()*ops.length|0];const m=Math.min(10+lvl*5,60);let a,b,ans;
+ if(op==='+'){a=r(1,m);b=r(1,m);ans=a+b}else if(op==='-'){a=r(2,m);b=r(1,a);ans=a-b}else if(op==='×'){a=r(2,Math.min(4+lvl,12));b=r(2,9);ans=a*b}else{b=r(2,9);ans=r(2,Math.min(4+lvl,12));a=b*ans}return {t:`${a} ${op} ${b}`,ans}}
+function spawn(){const e=eq();const gold=Math.random()<.08;const el=document.createElement('div');el.className='drop'+(gold?' gold':'');el.textContent=e.t;const W=sky.clientWidth;const x=60+Math.random()*(W-120);el.style.left=x+'px';el.style.top='-90px';sky.appendChild(el);drops.push({...e,gold,el,y:-90,v:(sky.clientHeight+90)/Math.max(4.2,9-lvl*.55)})}
+function loop(t){if(!run)return;const dt=Math.min(60,t-lastT)/1000;lastT=t;elapsed+=dt;lvl=1+Math.floor(score/120);spawnT+=dt*1000;
+ if(spawnT>=nextSpawn){spawnT=0;nextSpawn=Math.max(1100,2800-lvl*180);spawn()}
+ const wl=parseFloat($('water').style.height);for(const d of drops){d.y+=d.v*dt;d.el.style.top=d.y+'px';if(d.y+90>sky.clientHeight-wl){d.dead=true;d.el.remove();miss++;S.sound('drop');S.vibrate(40);$('water').style.height=(14+miss*38)+'px';hud();if(miss>=3)return end()}}
+ drops=drops.filter(d=>!d.dead);requestAnimationFrame(loop)}
+function submit(){if(!run||!typed)return;const v=+typed;const hit=drops.filter(d=>d.ans===v).sort((a,b)=>b.y-a.y)[0];
+ if(hit){const list=hit.gold?drops.slice():[hit];list.forEach(d=>{d.el.classList.add('pop');setTimeout(()=>d.el.remove(),300);score+=10+lvl*2});drops=drops.filter(d=>!list.includes(d));if(hit.gold){S.toast('¡Gota dorada!',900);S.sound('win')}else S.sound('pop')}
+ else{S.sound('error');S.vibrate(25)}typed='';hud()}
+function key(k){if(!run)return;if(k==='OK')return submit();if(k==='⌫'){typed=typed.slice(0,-1)}else if(typed.length<4)typed+=k;S.sound('tap');hud()}
+function hud(){$('out').textContent=typed||' ';$('score').textContent=score;$('lvl').textContent=lvl;$('miss').textContent=miss+'/3';$('best').textContent=Math.max(S.getRecord('mente-calculo')||0,score)}
+function end(){run=false;drops.forEach(d=>d.el.remove());drops=[];const r=S.record('mente-calculo',score,'high');S.stat('calculo',r.isNew?'win':'loss');$('water').style.height='14px';
+ S.result({title:'¡Al agua!',big:score+' puntos',sub:`Nivel ${lvl} · `+(r.isNew?'¡nuevo récord!':'récord: '+r.best),win:r.isNew,again:start,menu:()=>{$('ov').classList.remove('hidden')}})}
+$('pad').querySelectorAll('button').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();key(b.dataset.k)}));
+document.addEventListener('keydown',e=>{if(document.querySelector('.modal'))return;if(/^[0-9]$/.test(e.key))key(e.key);else if(e.key==='Backspace')key('⌫');else if(e.key==='Enter'){e.preventDefault();if(run)key('OK');else if(!$('ov').classList.contains('hidden'))start()}});
+hud();
+}
+</script>
+</body>
+</html>

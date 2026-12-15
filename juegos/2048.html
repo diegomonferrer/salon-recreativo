@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>2048 · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="2048: desliza el tablero para juntar fichas con el mismo número hasta llegar a 2048. Tableros de 4×4 y 5×5 y modo contrarreloj de tres minutos, con deshacer, controles táctiles y de teclado y récords.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.b2{position:relative;width:min(92vw,480px);aspect-ratio:1;background:light-dark(#b9c4d2,#1c2740);border-radius:22px;touch-action:none;user-select:none;box-shadow:var(--shadow)}
+.slot,.tile{position:absolute;width:var(--ts);height:var(--ts);border-radius:12px}
+.slot{background:light-dark(#d5dde7,#26324d)}
+.tile{display:grid;place-items:center;font:700 var(--fs) var(--fd);transition:left .11s ease-in-out,top .11s ease-in-out;z-index:2;color:#fff}
+.tile.new{animation:app .18s .08s backwards}
+.tile.pop{animation:pp .18s}
+.tile.die{z-index:1}
+@keyframes app{from{transform:scale(0)}}
+@keyframes pp{50%{transform:scale(1.16)}}
+.big{font:700 15px var(--fb);opacity:.8}
+.timeup{color:var(--rose)}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Tablero</label><div id="sSize"></div></div>
+  <div class="row"><label class="t">Modo</label><div id="sMode"></div></div>
+  <p id="recs" style="margin:0;color:var(--muted);font-size:14px"></p>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip">Puntos <b id="score">0</b></span><span class="chip">Récord <b id="best">0</b></span><span class="chip hidden" id="tchip">Tiempo <b id="time">3:00</b></span></div>
+  <div class="b2" id="board" aria-label="Tablero de 2048. Usa las flechas o desliza."></div>
+  <div class="actions"><button class="btn" id="undo" type="button"></button><button class="btn" id="again" type="button">Nueva partida</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'2048',title:'2048',steps:[
+ ['Elige tablero y modo','4×4 es el original; 5×5 da más espacio. En contrarreloj tienes 3 minutos para sumar todos los puntos que puedas.'],
+ ['Desliza el tablero','Con el dedo (arriba, abajo, izquierda o derecha) o con las flechas o las teclas WASD del teclado. Todas las fichas se mueven a la vez hasta chocar.'],
+ ['Junta números iguales','Si chocan dos fichas con el mismo número, se fusionan en una con el doble (2+2=4, 4+4=8…) y sumas ese valor a tus puntos.'],
+ ['Tras cada jugada sale una ficha nueva','Aparece un 2 (o a veces un 4) en un hueco libre.'],
+ ['Llega a 2048','Al conseguir la ficha 2048 ganas, y puedes seguir jugando para batir tu récord. La partida acaba cuando no queda ningún movimiento posible.'],
+ ['Deshacer','Si te equivocas, el botón «Deshacer» vuelve atrás la última jugada.']]});
+const pref=S.store.get('g2048',{n:'4',m:'clasico'});
+const key=()=>`2048-${cfg.n}-${cfg.m}`;
+const recTxt=()=>{const r=S.getRecord(`2048-${sSize.get()}-${sMode.get()}`);$('recs').textContent=r!=null?`Tu récord en este modo: ${r} puntos`:'Aún no tienes récord en este modo.'};
+const sSize=S.seg($('sSize'),[{v:'4',l:'4×4'},{v:'5',l:'5×5'}],pref.n,recTxt);
+const sMode=S.seg($('sMode'),[{v:'clasico',l:'Clásico'},{v:'crono',l:'Contrarreloj',s:'3 minutos'}],pref.m,recTxt);recTxt();
+$('undo').innerHTML=S.IC.undo+'Deshacer';
+const COL={2:['light-dark(#eef2f6,#e2e8f0)','#334155'],4:['#cbd5e1','#1e293b'],8:['#5eead4','#134e4a'],16:['#2dd4bf','#fff'],32:['#14b8a6','#fff'],64:['#0d9488','#fff'],128:['#fbbf24','#fff'],256:['#f59e0b','#fff'],512:['#f97316','#fff'],1024:['#f43f5e','#fff'],2048:['#e11d48','#fff']};
+const colOf=v=>COL[v]||['#8b5cf6','#fff'];
+let cfg,n,grid,tiles,idc,score,won,keep,prev,over,busy,tEnd,timer;
+const B=$('board');
+$('go').onclick=()=>{cfg={n:+sSize.get(),m:sMode.get()};S.store.set('g2048',{n:String(cfg.n),m:cfg.m});$('setup').classList.add('hidden');$('play').classList.remove('hidden');newGame()};
+$('opts').onclick=()=>{clearInterval(timer);recTxt();$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('again').onclick=()=>newGame();
+$('undo').onclick=()=>{if(!prev||over||busy)return;load(prev.vals);score=prev.score;prev=null;upd();S.sound('move')};
+const G=()=>cfg.n===4?2.6:2.2;const TS=()=>(100-(n+1)*G())/n;const pos=k=>G()+k*(TS()+G())+'%';
+function sizes(){B.style.setProperty('--ts',TS()+'%');const w=B.clientWidth;B.style.setProperty('--fs',Math.round(w/n*.36)+'px')}
+function newGame(){clearInterval(timer);n=cfg.n;score=0;won=false;keep=false;prev=null;over=false;busy=false;idc=0;tiles=new Map();grid=Array.from({length:n},()=>Array(n).fill(null));
+ B.innerHTML='';sizes();for(let r=0;r<n;r++)for(let c=0;c<n;c++){const s=document.createElement('div');s.className='slot';s.style.left=pos(c);s.style.top=pos(r);B.appendChild(s)}
+ spawn();spawn();upd();
+ $('tchip').classList.toggle('hidden',cfg.m!=='crono');if(cfg.m==='crono'){tEnd=Date.now()+180000;tick();timer=setInterval(tick,250)}}
+function tick(){const s=(tEnd-Date.now())/1000;$('time').textContent=S.fmtTime(Math.ceil(s));$('time').classList.toggle('timeup',s<20);if(s<=0){clearInterval(timer);end(true)}}
+function mkTile(v,r,c,cls){const t={id:++idc,v,r,c,el:document.createElement('div')};t.el.className='tile '+(cls||'');place(t);paint(t);B.appendChild(t.el);tiles.set(t.id,t);grid[r][c]=t;return t}
+function place(t){t.el.style.left=pos(t.c);t.el.style.top=pos(t.r)}
+function paint(t){const [bg,fg]=colOf(t.v);t.el.style.background=bg;t.el.style.color=fg;t.el.textContent=t.v;t.el.style.fontSize=t.v>=1000?'calc(var(--fs)*.78)':t.v>=100?'calc(var(--fs)*.9)':''}
+function spawn(){const e=[];for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(!grid[r][c])e.push([r,c]);if(!e.length)return;const [r,c]=e[Math.random()*e.length|0];mkTile(Math.random()<.9?2:4,r,c,'new')}
+function snapshot(){return grid.map(row=>row.map(t=>t?t.v:0))}
+function load(vals){B.querySelectorAll('.tile').forEach(e=>e.remove());tiles.clear();grid=Array.from({length:n},()=>Array(n).fill(null));vals.forEach((row,r)=>row.forEach((v,c)=>{if(v)mkTile(v,r,c)}))}
+function lineCells(dir,i){const a=[];for(let k=0;k<n;k++){if(dir==='left')a.push([i,k]);else if(dir==='right')a.push([i,n-1-k]);else if(dir==='up')a.push([k,i]);else a.push([n-1-k,i])}return a}
+function move(dir){if(over||busy)return;const snap=snapshot(),sc=score;let moved=false,gained=0;const ng=Array.from({length:n},()=>Array(n).fill(null)),dying=[],merged=[];
+ for(let i=0;i<n;i++){const cells=lineCells(dir,i);const list=cells.map(([r,c])=>grid[r][c]).filter(Boolean);let p=0,last=null;
+  for(const t of list){if(last&&last.v===t.v&&!last.m){last.m=true;const [r,c]=cells[p-1];t.r=r;t.c=c;dying.push(t);merged.push(last);gained+=last.v*2;moved=true}
+   else{const [r,c]=cells[p];if(t.r!==r||t.c!==c)moved=true;t.r=r;t.c=c;ng[r][c]=t;last=t;p++}}}
+ if(!moved){return}
+ prev={vals:snap,score:sc};busy=true;grid=ng;tiles.forEach(place);S.sound('move');
+ setTimeout(()=>{dying.forEach(t=>{t.el.remove();tiles.delete(t.id)});merged.forEach(t=>{t.v*=2;t.m=false;paint(t);t.el.classList.remove('pop','new');void t.el.offsetWidth;t.el.classList.add('pop')});
+  if(merged.length){S.sound('pop');S.vibrate(10)}score+=gained;spawn();upd();busy=false;
+  if(!won&&[...tiles.values()].some(t=>t.v>=2048)){won=true;if(cfg.m==='clasico'){S.confetti();S.sound('win');S.modal({title:'¡Has llegado a 2048!',html:`<div class="big-res">2048</div><p class="res-sub">Puedes seguir jugando para batir tu récord.</p>`,buttons:[{label:'Nueva partida',onClick:newGame},{label:'Seguir jugando',primary:true}]})}}
+  if(!canMove())end(false)},115)}
+function canMove(){for(let r=0;r<n;r++)for(let c=0;c<n;c++){const t=grid[r][c];if(!t)return true;if(c<n-1&&grid[r][c+1]&&grid[r][c+1].v===t.v)return true;if(r<n-1&&grid[r+1][c]&&grid[r+1][c].v===t.v)return true}return false}
+function upd(){$('score').textContent=score;const r=S.getRecord(key());$('best').textContent=Math.max(r||0,score);$('undo').disabled=!prev}
+function end(time){if(over)return;over=true;clearInterval(timer);const rec=S.record(key(),score,'high');S.stat('2048',won?'win':'loss');const maxT=Math.max(...[...tiles.values()].map(t=>t.v));
+ setTimeout(()=>S.result({title:time?'¡Se acabó el tiempo!':'No quedan movimientos',big:score+' puntos',sub:(rec.isNew&&score>0?'¡Nuevo récord! ':'Récord: '+rec.best+' · ')+'Ficha más alta: '+maxT,win:rec.isNew&&score>0,lose:!(rec.isNew&&score>0),again:newGame,menu:()=>$('opts').click()}),500)}
+const KM={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',a:'left',d:'right',w:'up',s:'down',A:'left',D:'right',W:'up',S:'down'};
+document.addEventListener('keydown',e=>{if($('play').classList.contains('hidden')||document.querySelector('.modal'))return;const d=KM[e.key];if(d){e.preventDefault();move(d)}});
+S.swipe(B,move);
+addEventListener('resize',()=>{if(n)sizes()});
+}
+</script>
+</body>
+</html>

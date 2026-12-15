@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Parejas · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Parejas, juego de memoria: da la vuelta a dos cartas y encuentra las que son iguales. Tableros de 16, 24 y 36 cartas con tres temas, en solitario contra el reloj y los intentos, contra la máquina con memoria por niveles o a dos jugadores.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.mg{display:grid;gap:clamp(6px,1.6vw,12px);width:min(94vw,var(--mw));perspective:900px}
+.cd{aspect-ratio:3/4;border:0;padding:0;background:none;cursor:pointer;position:relative}
+.in{position:absolute;inset:0;transition:transform .38s cubic-bezier(.3,.7,.4,1.2);transform-style:preserve-3d}
+.cd.up .in,.cd.done .in{transform:rotateY(180deg)}
+.fc{position:absolute;inset:0;border-radius:clamp(8px,1.8vw,16px);backface-visibility:hidden;-webkit-backface-visibility:hidden;display:grid;place-items:center}
+.bk{background:#0d9488;background-image:radial-gradient(circle at 30% 30%,#ffffff26 0 12%,transparent 13%),radial-gradient(circle at 70% 70%,#ffffff1a 0 16%,transparent 17%);box-shadow:inset 0 0 0 4px #ffffff30,0 6px 14px -8px #0008}
+.bk .lg{width:58%;height:auto;aspect-ratio:1;box-shadow:0 0 0 3px #ffffff55}
+.ft{transform:rotateY(180deg);background:var(--surface);box-shadow:inset 0 0 0 2px var(--line);font-size:clamp(26px,calc(var(--mw)/var(--cols)*.42),64px);line-height:1}
+.cd.done .ft{box-shadow:inset 0 0 0 4px var(--pc,var(--teal));animation:ok .4s .2s}
+.cd.done{cursor:default}
+@keyframes ok{50%{transform:rotateY(180deg) scale(1.08)}}
+.cd.ai .bk{box-shadow:inset 0 0 0 4px #f43f5e}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Modo</label><div id="sMode"></div></div>
+  <div class="row" id="rowLvl"><label class="t">Memoria de la máquina</label><div id="sLvl"></div></div>
+  <div class="row"><label class="t">Número de cartas</label><div id="sSize"></div></div>
+  <div class="row"><label class="t">Tema</label><div id="sTheme"></div></div>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud" id="hud"></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="mg" id="mg"></div>
+  <div class="actions"><button class="btn" id="again" type="button">Nueva partida</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/online.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'memory',title:'Parejas',steps:[
+ ['Elige el modo','Solitario: intenta hacerlo en el menor número de intentos. Contra la máquina: elige cuánto recuerda (poco, bastante o casi todo). A dos jugadores: por turnos en el mismo dispositivo.'],
+ ['Da la vuelta a dos cartas','Toca una carta y luego otra. Si son iguales, se quedan boca arriba y son tuyas.'],
+ ['Si no son iguales','Se vuelven a tapar tras un momento. ¡Fíjate bien dónde estaban!'],
+ ['Turnos','Contra la máquina o a dos jugadores: si encuentras pareja, sigues jugando; si no, pasa el turno. Las cartas que destapa la máquina se marcan en rojo.'],
+ ['Fin de la partida','Cuando están todas las parejas. En solitario se guarda tu récord de intentos para cada tamaño.']]});
+const TH={animales:['🐶','🐱','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐔','🐧','🦉','🐙','🦋','🐢','🐬','🦒'],frutas:['🍎','🍐','🍊','🍋','🍌','🍉','🍇','🍓','🫐','🍒','🍑','🥭','🍍','🥥','🥝','🍅','🥑','🥕','🌽','🍄'],deportes:['⚽','🏀','🏈','⚾','🎾','🏐','🏉','🎱','🏓','🏸','🥊','⛳','🏹','🎣','🛹','⛸️','🎿','🚴','🏊','🧗']};
+const BACK=S.LOGO;
+const pref=S.store.get('mem',{m:'solo',l:'2',n:'16',t:'animales'});
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Poca'},{v:'2',l:'Bastante'},{v:'3',l:'Casi todo'}],pref.l);
+const sMode=S.seg($('sMode'),[{v:'solo',l:'Solitario'},{v:'cpu',l:'Contra la máquina'},{v:'2p',l:'2 jugadores'},{v:'online',l:'En línea'}],pref.m,v=>$('rowLvl').classList.toggle('hidden',v!=='cpu'));
+$('rowLvl').classList.toggle('hidden',pref.m!=='cpu');
+const sSize=S.seg($('sSize'),[{v:'16',l:'16'},{v:'24',l:'24'},{v:'36',l:'36'}],pref.n);
+const sTheme=S.seg($('sTheme'),[{v:'animales',l:'Animales'},{v:'frutas',l:'Frutas'},{v:'deportes',l:'Deportes'}],pref.t);
+let cfg,cards,open,lock,turn,sc,tries,t0,timer,mem,games=0,done;
+const P=['p1','p2'];
+$('go').onclick=()=>{cfg={m:sMode.get(),l:+sLvl.get(),n:+sSize.get(),t:sTheme.get()};S.store.set('mem',{m:cfg.m,l:String(cfg.l),n:String(cfg.n),t:cfg.t});if(on()){Online.open({...OL,opts:{n:cfg.n,t:cfg.t}});return}$('setup').classList.add('hidden');$('play').classList.remove('hidden');games=0;newGame()};
+$('opts').onclick=()=>{clearInterval(timer);if(on())Online.leave();$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('again').onclick=()=>{if(!lock||cfg.m!=='cpu'||turn===0)newGame()};
+const on=()=>cfg&&cfg.m==='online';let MY=0,Q=[];
+const name=i=>cfg.m==='cpu'?(i===0?'Tú':'Máquina'):on()?(i===MY?'Tú':Online.nameOf(i)):(i===0?'Jugador 1':'Jugador 2');
+const OL={game:'parejas',min:2,max:2,onStart:info=>{cfg={m:'online',l:2,n:+(info.opts.n||16),t:info.opts.t||'animales'};games=0;MY=info.seat;$('setup').classList.add('hidden');$('play').classList.remove('hidden');
+ Online.onState(s=>{if(s.fresh){document.querySelectorAll('.modal').forEach(m=>m.remove());Q=[];newGame(s)}else{Q.push(s.p);pump()}});
+ if(info.host)newGame();else $('status').textContent='Esperando a que empiece la partida…'}};
+function pump(){while(Q.length&&!lock&&(open.length<2)){pick(Q.shift())}}
+Online.autoJoin(OL);
+function newGame(g){clearInterval(timer);const k=cfg.n/2;const sy=S.shuffle(TH[cfg.t].slice()).slice(0,k);cards=(g?g.deck:S.shuffle([...sy,...sy])).map((s,i)=>({s,i,done:false,owner:-1}));
+ open=[];lock=false;if(g){turn=g.turn;games=g.games}else{turn=games%2&&cfg.m!=='solo'?1:0;games++}sc=[0,0];tries=0;mem=new Map();done=0;
+ const cols=cfg.n===16?4:cfg.n===24?(innerWidth<600?4:6):6;const mg=$('mg');mg.style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;
+ const mw=Math.min(cols*(cfg.n===36?96:118),innerWidth-24);mg.style.setProperty('--mw',mw+'px');mg.style.setProperty('--cols',cols);
+ mg.innerHTML=cards.map(c=>`<button type="button" class="cd" data-i="${c.i}" aria-label="Carta tapada"><span class="in"><span class="fc bk">${BACK}</span><span class="fc ft">${c.s}</span></span></button>`).join('');
+ mg.querySelectorAll('.cd').forEach(b=>b.onclick=()=>{if(cfg.m==='cpu'&&turn===1)return;if(on()&&(turn!==MY||Q.length))return;const i=+b.dataset.i,c=cards[i];if(lock||c.done||open.includes(i))return;pick(i);if(on())Online.send({p:i})});
+ if(on()&&!g)Online.send({fresh:true,deck:cards.map(c=>c.s),turn,games});
+ if(cfg.m==='solo'){t0=Date.now();timer=setInterval(hud,500)}hud();if(cfg.m==='cpu'&&turn===1)setTimeout(aiTurn,700)}
+function hud(){const h=$('hud');if(cfg.m==='solo'){const r=S.getRecord('memory-'+cfg.n);h.innerHTML=`<span class="chip">Intentos <b>${tries}</b></span><span class="chip">Tiempo <b>${S.fmtTime((Date.now()-t0)/1000)}</b></span><span class="chip">Récord <b>${r??'–'}</b></span>`;$('status').textContent='';return}
+ h.innerHTML=[0,1].map(i=>`<span class="chip${turn===i&&done<cfg.n/2?' on':''}"><span class="dot" style="background:var(--${P[i]})"></span>${name(i)} <b>${sc[i]}</b></span>`).join('');
+ $('status').textContent=done<cfg.n/2?(cfg.m==='cpu'?(turn===0?'Te toca':'Juega la máquina…'):on()?(turn===MY?'Te toca':'Juega '+name(turn)+'…'):'Turno de '+name(turn)):''}
+const el=i=>$('mg').children[i];
+function see(i){if(cfg.m!=='cpu')return;const p=[.35,.7,.97][cfg.l-1];if(Math.random()<p)mem.set(i,cards[i].s)}
+function pick(i){const c=cards[i];if(lock||c.done||open.includes(i))return;open.push(i);el(i).classList.add('up');el(i).setAttribute('aria-label','Carta '+c.s);if(cfg.m==='cpu'&&turn===1)el(i).classList.add('ai');S.sound('flip');see(i);
+ if(open.length<2)return;lock=true;if(cfg.m==='solo')tries++;
+ const [a,b]=open;if(cards[a].s===cards[b].s){setTimeout(()=>{[a,b].forEach(k=>{cards[k].done=true;cards[k].owner=turn;mem.delete(k);const e=el(k);e.classList.add('done');e.classList.remove('up','ai');e.style.setProperty('--pc',`var(--${cfg.m==='solo'?'p1':P[turn]})`)});
+   sc[turn]++;done++;open=[];lock=false;S.sound('pop');S.vibrate(15);hud();if(done===cfg.n/2)return end();if(cfg.m==='cpu'&&turn===1)setTimeout(aiTurn,600);pump()},420)}
+ else{setTimeout(()=>{[a,b].forEach(k=>{el(k).classList.remove('up','ai');el(k).setAttribute('aria-label','Carta tapada')});open=[];lock=false;if(cfg.m!=='solo')turn=1-turn;hud();if(cfg.m==='cpu'&&turn===1)setTimeout(aiTurn,600);pump()},950)}
+ hud()}
+function aiTurn(){if(done===cfg.n/2)return;const left=cards.filter(c=>!c.done).map(c=>c.i);
+ const known=[...mem.entries()].filter(([i])=>!cards[i].done);let pair=null;
+ for(let x=0;x<known.length&&!pair;x++)for(let y=x+1;y<known.length;y++)if(known[x][1]===known[y][1]){pair=[known[x][0],known[y][0]];break}
+ if(pair){pick(pair[0]);setTimeout(()=>pick(pair[1]),650);return}
+ const unknown=left.filter(i=>!mem.has(i));const first=(unknown.length?unknown:left)[Math.random()*(unknown.length||left.length)|0];pick(first);
+ setTimeout(()=>{const s=cards[first].s;const mate=[...mem.entries()].find(([i,v])=>v===s&&i!==first&&!cards[i].done);
+  let second;if(mate)second=mate[0];else{const pool=left.filter(i=>i!==first&&!mem.has(i));const pool2=pool.length?pool:left.filter(i=>i!==first);second=pool2[Math.random()*pool2.length|0]}pick(second)},700)}
+function end(){clearInterval(timer);
+ if(cfg.m==='solo'){const t=(Date.now()-t0)/1000;const rec=S.record('memory-'+cfg.n,tries,'low');S.stat('memory','win');hud();
+  setTimeout(()=>S.result({title:'¡Todas las parejas!',big:tries+' intentos',sub:`Tiempo: ${S.fmtTime(t)} · `+(rec.isNew?'¡Nuevo récord!':'Récord: '+rec.best+' intentos'),win:true,again:newGame,menu:()=>$('opts').click()}),500);return}
+ const w=sc[0]===sc[1]?-1:sc[0]>sc[1]?0:1;const mine=on()?MY:0,me=cfg.m==='cpu'||on();const res=w<0?'draw':me?(w===mine?'win':'loss'):'win';if(me)S.stat('memory',res);hud();
+ setTimeout(()=>S.result({title:w<0?'Empate':me?(w===mine?'¡Has ganado!':(on()?'Gana '+name(w):'Gana la máquina')):'¡Gana '+name(w)+'!',big:`${sc[0]} – ${sc[1]}`,sub:'parejas',win:res==='win',lose:res==='loss',again:newGame,menu:()=>$('opts').click()}),500)}
+}
+</script>
+</body>
+</html>

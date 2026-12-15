@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Colores tramposos · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Colores tramposos, juego de control mental tipo efecto Stroop: aparece el nombre de un color escrito con tinta de otro color y tienes que elegir la tinta (o, en el modo cambiante, lo que pide la consigna). 45 segundos, multiplicador por racha y récord.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.wbox{width:min(90vw,460px);min-height:190px;border-radius:26px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);display:grid;place-items:center;gap:6px;padding:20px;position:relative}
+.rule{font:700 15px var(--fb);padding:6px 14px;border-radius:999px;background:var(--surface2);letter-spacing:.3px}
+.rule.ink{background:#0f172a;color:#fff}
+.word{font:700 clamp(46px,13vw,76px) var(--fd);line-height:1}
+.word.in{animation:pop .18s}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(90vw,460px)}
+.opts button{min-height:64px;border-radius:18px;border:2px solid var(--line);background:var(--surface);font:700 20px var(--fd);cursor:pointer;color:var(--ink);display:flex;align-items:center;justify-content:center;gap:10px}
+.opts button i{width:22px;height:22px;border-radius:50%}
+.flash{position:absolute;inset:-6px;border-radius:30px;pointer-events:none}
+.flash.good{box-shadow:0 0 0 6px var(--teal)}.flash.bad{box-shadow:0 0 0 6px var(--rose)}
+.tbar{width:min(90vw,460px);height:10px;border-radius:5px;background:var(--surface2);overflow:hidden}
+.tbar i{display:block;height:100%;background:var(--amber);width:100%}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Colores tramposos</h2>
+  <p style="margin:0;color:var(--muted)">Tu cerebro lee antes de mirar. Demuestra que puedes frenarlo.</p>
+  <div class="row"><label class="t">Modo</label><div id="sMode"></div></div>
+  <p id="recs" style="margin:0;color:var(--muted);font-size:14px"></p>
+  <button class="btn primary big" id="go" type="button">Empezar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip">Puntos <b id="score">0</b></span><span class="chip">Multiplicador <b id="mult">×1</b></span><span class="chip">Récord <b id="best">0</b></span></div>
+  <div class="tbar"><i id="tb"></i></div>
+  <div class="wbox" id="wbox"><span class="rule" id="rule"></span><div class="word" id="word"></div></div>
+  <div class="opts" id="opts"></div>
+  <p style="color:var(--muted);font-size:13px;margin:0">Teclado: 1, 2, 3 y 4</p>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'colores',title:'Colores tramposos',steps:[
+ ['La trampa','Aparece el nombre de un color escrito con tinta de otro color. Por ejemplo, la palabra AZUL escrita en rojo.'],
+ ['Modo clásico','Toca siempre el color de la TINTA, no lo que dice la palabra. En el ejemplo, rojo.'],
+ ['Modo cambiante','La etiqueta de arriba te dice qué mirar en cada palabra: «TINTA» (el color con que está escrita) o «PALABRA» (lo que pone). ¡Cambia sin avisar!'],
+ ['Responde rápido','Tienes 45 segundos. Usa los botones o las teclas 1 a 4. Cada 5 aciertos seguidos sube el multiplicador; un fallo lo reinicia.']]});
+const COL=[{n:'ROJO',c:'#e11d48'},{n:'AZUL',c:'#2563eb'},{n:'VERDE',c:'#16a34a'},{n:'AMARILLO',c:'#d97706'}];
+const pref=S.store.get('stroop',{m:'clasico'});const key=()=>'mente-colores'+(sMode.get()==='mix'?'-mix':'');
+const recTxt=()=>{const r=S.getRecord(key());$('recs').textContent=r?`Tu récord: ${r} puntos`:''};
+const sMode=S.seg($('sMode'),[{v:'clasico',l:'Clásico',s:'mira la tinta'},{v:'mix',l:'Cambiante',s:'tinta o palabra'}],pref.m,recTxt);recTxt();
+let mode,cur,score,streak,mult,t0,run;
+$('go').onclick=()=>{mode=sMode.get();S.store.set('stroop',{m:mode});$('setup').classList.add('hidden');$('play').classList.remove('hidden');score=0;streak=0;mult=1;
+ $('opts').innerHTML=S.shuffle(COL.map((c,i)=>i)).map((i,k)=>`<button type="button" data-i="${i}"><i style="background:${COL[i].c}"></i>${COL[i].n.charAt(0)+COL[i].n.slice(1).toLowerCase()} <small style="opacity:.5">${k+1}</small></button>`).join('');
+ $('opts').querySelectorAll('button').forEach(b=>b.onclick=()=>pick(+b.dataset.i));run=true;t0=performance.now();next();loop()};
+function next(){const w=Math.random()*4|0;let ink=w;if(Math.random()<.75)while(ink===w)ink=Math.random()*4|0;const rule=mode==='mix'&&Math.random()<.5?'word':'ink';cur={w,ink,rule};
+ $('rule').textContent=rule==='ink'?'TINTA':'PALABRA';$('rule').className='rule'+(rule==='ink'?' ink':'');const el=$('word');el.textContent=COL[w].n;el.style.color=COL[ink].c;el.classList.remove('in');void el.offsetWidth;el.classList.add('in');hud()}
+function pick(i){if(!run)return;const want=cur.rule==='ink'?cur.ink:cur.w;const ok=i===want;const f=document.createElement('div');f.className='flash '+(ok?'good':'bad');$('wbox').appendChild(f);setTimeout(()=>f.remove(),220);
+ if(ok){streak++;if(streak%5===0&&mult<5){mult++;S.toast('×'+mult,700)}score+=(mode==='mix'?60:50)*mult;S.sound('pop')}else{streak=0;mult=1;S.sound('error');S.vibrate(30)}next()}
+function hud(){$('score').textContent=score;$('mult').textContent='×'+mult;$('best').textContent=Math.max(S.getRecord(key())||0,score)}
+function loop(){if(!run)return;const rem=45000-(performance.now()-t0);$('tb').style.width=Math.max(0,rem/450)+'%';if(rem<=0)return end();requestAnimationFrame(loop)}
+function end(){run=false;const r=S.record(key(),score,'high');S.stat('colores',r.isNew?'win':'loss');S.result({title:'¡Tiempo!',big:score+' puntos',sub:r.isNew?'¡Nuevo récord!':'Récord: '+r.best,win:r.isNew,again:()=>$('go').click(),menu:()=>{$('play').classList.add('hidden');$('setup').classList.remove('hidden');recTxt()}})}
+document.addEventListener('keydown',e=>{if(!run||document.querySelector('.modal'))return;const k=+e.key;if(k>=1&&k<=4){const b=$('opts').children[k-1];if(b)pick(+b.dataset.i)}});
+}
+</script>
+</body>
+</html>

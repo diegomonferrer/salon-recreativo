@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>La oca · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="El juego de la oca de 2 a 4 jugadores: tablero en espiral de 63 casillas con ocas, puentes, posada, pozo, laberinto, cárcel, dados y calavera. Personas en el mismo dispositivo o jugadores de la máquina, con dado animado y fichas que avanzan casilla a casilla.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.ob{width:min(96vw,620px);aspect-ratio:1;border-radius:20px;box-shadow:var(--shadow);background:#14532d;padding:6px;user-select:none}
+.ob svg{width:100%;height:100%;display:block}
+.dbar{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.die{width:64px;height:64px;border-radius:16px;background:#fff;box-shadow:inset 0 -5px 0 #cbd5e1,0 6px 14px #0004;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:10px;border:0;cursor:pointer}
+.die i{width:11px;height:11px;border-radius:50%;background:#0f172a;place-self:center;visibility:hidden}
+.die i.v{visibility:visible}
+.die.roll{animation:shake .45s}
+@keyframes shake{25%{transform:rotate(-14deg) scale(1.05)}75%{transform:rotate(12deg)}}
+.turnc{font:700 18px var(--fd);display:flex;align-items:center;gap:8px}
+.turnc i{width:18px;height:18px;border-radius:50%}
+.log{max-width:620px;text-align:center;color:var(--muted);font-size:15px;min-height:24px}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Número de jugadores</label><div id="sN"></div></div>
+  <div class="row"><label class="t">¿Cuántos son personas? (el resto juega la máquina)</label><div id="sH"></div></div>
+  <div class="actions" style="justify-content:flex-start"><button class="btn primary big" id="go" type="button">Empezar a jugar</button><button class="btn big" id="goOn" type="button">Jugar en línea</button></div>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="dbar"><span class="turnc" id="turnc"></span><button class="die" id="die" type="button" aria-label="Tirar el dado"></button></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="log" id="log"></div>
+  <div class="ob" id="ob"></div>
+  <div class="actions"><button class="btn" id="opts" type="button">Abandonar y cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/online.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'oca',title:'La oca',steps:[
+ ['Prepara la partida','De 2 a 4 jugadores; elige cuántos sois personas (por turnos en el mismo dispositivo). Los demás los juega la máquina, que tira sola.'],
+ ['Tira y avanza','Toca el dado en tu turno. Tu ficha avanza tantas casillas como marque, siguiendo la espiral hasta el centro.'],
+ ['Casillas de premio','Oca: «de oca a oca y tiro porque me toca» (saltas a la siguiente oca y vuelves a tirar). Puentes (6 y 12): saltas al otro puente y tiras otra vez. Dados (26 y 53): saltas al otro dado y tiras otra vez.'],
+ ['Casillas de castigo','Posada (19): un turno sin jugar. Pozo (31): te quedas hasta que otro jugador caiga y te rescate. Laberinto (42): vuelves a la 30. Cárcel (52): dos turnos sin jugar. Calavera (58): ¡vuelves a empezar!'],
+ ['Llega al jardín de la oca','Gana quien llega antes a la casilla 63, con la cuenta exacta: si te pasas, retrocedes lo que sobre.']]});
+const COLS=[{n:'Amarillo',c:'#facc15'},{n:'Azul',c:'#3b82f6'},{n:'Rojo',c:'#ef4444'},{n:'Verde',c:'#22c55e'}];
+const OCAS=[5,9,14,18,23,27,32,36,41,45,50,54,59];
+const SP={6:'puente',12:'puente',19:'posada',26:'dados',31:'pozo',42:'laberinto',52:'carcel',53:'dados',58:'calavera',63:'jardin'};OCAS.forEach(o=>SP[o]='oca');
+const SCOL={oca:'#fde68a',puente:'#bfdbfe',posada:'#fecaca',dados:'#ddd6fe',pozo:'#a5b4fc',laberinto:'#bbf7d0',carcel:'#fca5a5',calavera:'#d1d5db',jardin:'#fbbf24'};
+/* espiral 8x8 */
+const POS=[];{let x=0,y=7,dx=1,dy=0,minX=0,maxX=7,minY=0,maxY=7;for(let k=0;k<64;k++){POS.push([x,y]);
+ if(dx===1&&x===maxX){dx=0;dy=-1;maxY--}else if(dy===-1&&y===minY){dy=0;dx=-1;maxX--}else if(dx===-1&&x===minX){dx=0;dy=1;minY++}else if(dy===1&&y===maxY){dy=0;dx=1;minX++}
+x+=dx;y+=dy}}
+const ICON={oca:'<path d="M-.22 .18c0-.2.1-.32.28-.32.06-.1.05-.22-.04-.26-.1-.04-.16.04-.2.08l-.08-.06c.06-.1.2-.18.34-.1.14.08.14.26.08.36.14.06.22.18.22.34z" fill="#fff" stroke="#92400e" stroke-width=".04"/><path d="M-.26 -.1l-.1.03.1.04z" fill="#f97316"/>',
+ puente:'<path d="M-.32 .2v-.08c0-.2.14-.34.32-.34s.32.14.32.34v.08h-.12v-.08c0-.12-.08-.2-.2-.2s-.2.08-.2.2v.08z" fill="#1e3a8a"/>',
+ posada:'<path d="M-.28 .24v-.26l.28-.22.28.22v.26z" fill="#b91c1c"/><rect x="-.06" y=".06" width=".12" height=".18" fill="#fff"/>',
+ dados:'<rect x="-.22" y="-.22" width=".44" height=".44" rx=".08" fill="#fff" stroke="#5b21b6" stroke-width=".04"/><circle r=".05" fill="#5b21b6"/><circle cx="-.1" cy="-.1" r=".05" fill="#5b21b6"/><circle cx=".1" cy=".1" r=".05" fill="#5b21b6"/>',
+ pozo:'<ellipse cy=".08" rx=".28" ry=".14" fill="#1e1b4b"/><path d="M-.28 .08v-.16h.56v.16" fill="none" stroke="#1e1b4b" stroke-width=".05"/>',
+ laberinto:'<path d="M0 0h.08v-.12h-.2v.24h.32v-.36h-.44v.48h.5" fill="none" stroke="#14532d" stroke-width=".05"/>',
+ carcel:'<rect x="-.26" y="-.24" width=".52" height=".48" fill="none" stroke="#7f1d1d" stroke-width=".05"/><path d="M-.12-.24v.48M0-.24v.48M.12-.24v.48" stroke="#7f1d1d" stroke-width=".04"/>',
+ calavera:'<circle cy="-.05" r=".2" fill="#fff" stroke="#374151" stroke-width=".04"/><rect x="-.1" y=".1" width=".2" height=".12" fill="#fff" stroke="#374151" stroke-width=".04"/><circle cx="-.07" cy="-.06" r=".05" fill="#374151"/><circle cx=".07" cy="-.06" r=".05" fill="#374151"/>',
+ jardin:'<path d="M0-.26l.07.15.17.02-.12.11.03.17L0 .11l-.15.08.03-.17-.12-.11.17-.02z" fill="#fff"/>'};
+const pref=S.store.get('oca',{n:'3',h:'1'});
+let sH;const hOpts=n=>Array.from({length:+n},(_,i)=>({v:String(i+1),l:String(i+1)}));
+const sN=S.seg($('sN'),[{v:'2',l:'2'},{v:'3',l:'3'},{v:'4',l:'4'}],pref.n,v=>{sH=S.seg($('sH'),hOpts(v),String(Math.min(+sH.get(),+v)))});sH=S.seg($('sH'),hOpts(pref.n),pref.h);
+let pls,cur,busy=false,over=false,ON=false,MY=0,Q=[];
+const OL={game:'oca',min:2,max:4,onStart:info=>{ON=true;MY=info.seat;$('setup').classList.add('hidden');$('play').classList.remove('hidden');
+ Online.onState(s=>{if(s.fresh){document.querySelectorAll('.modal').forEach(m=>m.remove());Q=[];startOn(s.n);return}Q.push(s.roll);pumpR()});
+ if(info.host)startOn(info.n,true);else $('status').textContent='Esperando a que empiece la partida…'}};
+function startOn(n,send){pls=Array.from({length:n},(_,i)=>({c:i,human:i===MY,remote:i!==MY,pos:0,skip:0,well:false}));cur=0;over=false;busy=false;$('log').textContent='';render();prompt();if(send)Online.send({fresh:true,n})}
+function pumpR(){if(busy||!Q.length||!pls||!P().remote)return;roll(Q.shift())}
+const who=p=>ON?(p.c===MY?'Tú':Online.nameOf(p.c)):COLS[p.c].n;
+Online.autoJoin(OL);
+$('go').onclick=()=>{const n=+sN.get(),h=+sH.get();S.store.set('oca',{n:String(n),h:String(h)});pls=Array.from({length:n},(_,i)=>({c:i,human:i<h,pos:0,skip:0,well:false}));cur=0;over=false;busy=false;
+ $('setup').classList.add('hidden');$('play').classList.remove('hidden');$('log').textContent='';render();prompt()};
+$('goOn').onclick=()=>Online.open(OL);
+$('opts').onclick=()=>{over=true;if(ON){Online.leave();ON=false}$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+function faces(n){const on={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]}[n];$('die').innerHTML=Array.from({length:9},(_,k)=>`<i class="${on.includes(k)?'v':''}"></i>`).join('')}faces(6);
+const P=()=>pls[cur];
+function prompt(){if(over)return;const p=P();$('turnc').innerHTML=`<i style="background:${COLS[p.c].c}"></i>${ON?who(p)+' · '+COLS[p.c].n.toLowerCase():COLS[p.c].n+(p.human?'':' (máquina)')}`;
+ if(p.well){$('log').textContent=`${COLS[p.c].n} sigue en el pozo esperando que lo rescaten.`;return setTimeout(next,1100)}
+ if(p.skip>0){p.skip--;$('log').textContent=`${COLS[p.c].n} pierde este turno.`;return setTimeout(next,1100)}
+ if(p.remote){$('status').textContent='Esperando a que tire '+who(p)+'…';$('die').disabled=true;setTimeout(pumpR,50);return}
+ $('status').textContent=p.human?'Toca el dado para tirar':'La máquina tira…';$('die').disabled=!p.human;if(!p.human){busy=true;setTimeout(()=>{busy=false;roll()},800)}}
+$('die').onclick=()=>{if(!busy&&!over&&P().human)roll()};
+async function roll(forced){busy=true;$('die').disabled=true;$('die').classList.remove('roll');void $('die').offsetWidth;$('die').classList.add('roll');S.sound('tick');for(let k=0;k<6;k++){faces(1+Math.random()*6|0);await S.wait(60)}
+ const v=forced||1+Math.random()*6|0;faces(v);const p=P();if(ON&&!forced)Online.send({roll:v});
+ let pos=p.pos,dir=1;const steps=[];for(let k=0;k<v;k++){if(pos===63)dir=-1;pos+=dir;steps.push(pos)}if(p.pos+v>63)S.toast('Te pasas: rebotas hacia atrás',1100);
+ for(const st of steps){p.pos=st;render();S.sound('tick');await S.wait(150)}
+ await land(p,v);busy=false}
+async function land(p,v){const sq=p.pos,t=SP[sq],N=COLS[p.c].n;let again=false,msg='';
+ if(t==='oca'){if(sq===59){p.pos=63;msg='¡De la oca 59 al jardín!'}else{const nx=OCAS.find(o=>o>sq);p.pos=nx;msg=`¡De oca a oca (${sq} → ${nx}) y tiro porque me toca!`;again=true}}
+ else if(t==='puente'){p.pos=sq===6?12:6;msg=`De puente a puente (${sq} → ${p.pos}) y tiro porque me lleva la corriente`;again=true}
+ else if(t==='dados'){p.pos=sq===26?53:26;msg=`De dado a dado (${sq} → ${p.pos}) y tiro porque me ha tocado`;again=true}
+ else if(t==='posada'){p.skip=1;msg='La posada: un turno sin jugar'}
+ else if(t==='pozo'){pls.forEach(o=>{if(o!==p&&o.well){o.well=false;msg=`¡${COLS[o.c].n} sale del pozo! `}});p.well=true;msg+='¡Al pozo! Espera a que alguien te rescate'}
+ else if(t==='laberinto'){p.pos=30;msg='El laberinto: vuelves a la 30'}
+ else if(t==='carcel'){p.skip=2;msg='La cárcel: dos turnos sin jugar'}
+ else if(t==='calavera'){p.pos=1;msg='¡La calavera! Vuelves a la casilla 1'}
+ const N2=ON?who(p):N;if(msg){$('log').textContent=`${N2}: ${msg}`;S.sound(again||sq===59?'pop':'error');await S.wait(400);render()}else $('log').textContent=`${N2} ${N2==='Tú'?'sacas':'saca'} un ${v} y ${N2==='Tú'?'llegas':'llega'} a la ${p.pos}.`;
+ if(p.pos===63)return win(p);
+ if(pls.filter(o=>!o.well).length===0){pls.forEach(o=>o.well=false)}
+ if(again){setTimeout(prompt,700);return}setTimeout(next,700)}
+function next(){if(over)return;cur=(cur+1)%pls.length;prompt()}
+function win(p){over=true;render();const solo=pls.filter(x=>x.human).length===1;if(solo)S.stat('oca',p.human?'win':'loss');if(ON){S.result({title:`¡${who(p)==='Tú'?'Has llegado':who(p)+' llega'} al jardín de la oca!`,big:p.human?'¡Victoria!':who(p)+' gana',sub:'Casilla 63 alcanzada',win:p.human,lose:!p.human,again:()=>{if(Online.room&&Online.room.data&&Online.room.data.host===Online.uid)startOn(pls.length,true);else S.toast('La revancha la empieza el anfitrión')},menu:()=>$('opts').click()});return}
+ S.result({title:`¡${COLS[p.c].n} llega al jardín de la oca!`,big:p.human?'¡Victoria!':'Gana la máquina',sub:'Casilla 63 alcanzada',win:p.human,lose:!p.human,again:()=>$('go').click(),menu:()=>$('opts').click()})}
+function render(){const s=['<svg viewBox="0 0 8 8" role="img" aria-label="Tablero de la oca">'];
+ POS.forEach(([x,y],i)=>{const t=SP[i];const fill=i===0?'#fff':t?SCOL[t]:(i%2?'#fef3c7':'#fffbeb');s.push(`<rect x="${x+.03}" y="${y+.03}" width=".94" height=".94" rx=".12" fill="${fill}"/>`);
+  s.push(`<text x="${x+.1}" y="${y+.26}" font-size=".2" font-weight="700" font-family="Fredoka,sans-serif" fill="#78350f">${i===0?'Salida':i}</text>`);if(t)s.push(`<g transform="translate(${x+.58} ${y+.58}) scale(.95)">${ICON[t]}</g>`)});
+ const groups={};pls.forEach((p,k)=>{(groups[p.pos]=groups[p.pos]||[]).push(k)});
+ pls.forEach((p,k)=>{const [x,y]=POS[p.pos];const g=groups[p.pos],j=g.indexOf(k);const off=[[.3,.42],[.7,.42],[.3,.78],[.7,.78]][j];s.push(`<circle cx="${x+off[0]}" cy="${y+off[1]+.03}" r=".17" fill="#0005"/><circle cx="${x+off[0]}" cy="${y+off[1]}" r=".17" fill="${COLS[p.c].c}" stroke="#fff" stroke-width=".05"/>`+(k===cur&&!over?`<circle cx="${x+off[0]}" cy="${y+off[1]}" r=".24" fill="none" stroke="#0f172a" stroke-width=".04"/>`:''))});
+ s.push('</svg>');$('ob').innerHTML=s.join('')}
+}
+</script>
+</body>
+</html>

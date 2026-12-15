@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Brisca · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Brisca con baraja española, mano a mano contra la máquina: gana bazas, suma puntos con ases, treses y figuras y aprovecha el palo de triunfo. Cambio del 7 o del 2 por la carta de triunfo, partida a uno o a tres juegos y máquina en tres niveles.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.tbl{width:min(96vw,760px);background:radial-gradient(ellipse at 50% 40%,#15803d,#14532d 80%);border-radius:28px;padding:14px;display:grid;gap:10px;box-shadow:inset 0 0 0 6px #713f12,var(--shadow);color:#ecfdf5;--cw:min(21vw,96px)}
+.row{display:flex;justify-content:center;gap:8px;min-height:calc(var(--cw)*1.5)}
+.cw{width:var(--cw);flex:none}
+.cw svg{width:100%;display:block;filter:drop-shadow(0 3px 5px #0006)}
+.mine .cw{cursor:pointer;transition:transform .15s}
+.mine .cw:hover{transform:translateY(-8px)}
+.mine.off .cw{cursor:default;opacity:.8}
+.mine.off .cw:hover{transform:none}
+.mid{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center}
+.deck{position:relative;width:calc(var(--cw)*2.05);height:calc(var(--cw)*1.5 + 24px)}
+.deck .tr{position:absolute;left:calc(var(--cw)*.75);top:0;width:var(--cw);transform:rotate(90deg)}
+.deck .bk{position:absolute;left:0;top:0;width:var(--cw)}
+.deck .bk svg,.deck .tr svg{width:100%;display:block;filter:drop-shadow(0 2px 4px #0006)}
+.deck b{position:absolute;left:0;top:calc(var(--cw)*1.5 + 4px);font:600 12px var(--fb);white-space:nowrap}
+.trick{display:flex;justify-content:center;gap:10px}
+.trick .cw{animation:play .3s both}
+@keyframes play{from{transform:translateY(30px) scale(.9);opacity:0}}
+.lab{text-align:center;font:600 13px var(--fb);opacity:.9}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row" style="display:grid"><label class="t">Nivel de la máquina</label><div id="sLvl"></div></div>
+  <div class="row" style="display:grid"><label class="t">Partida a</label><div id="sGames"></div></div>
+  <div class="actions" style="justify-content:flex-start"><button class="btn primary big" id="go" type="button">Contra la máquina</button><button class="btn big" id="goOn" type="button">Jugar en línea</button></div>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip" id="cMe">Tú <b id="pMe">0</b> pts</span><span class="chip" id="cAi">Máquina <b id="pAi">0</b> pts</span><span class="chip">Juegos <b id="g">0 – 0</b></span></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="tbl">
+   <div class="row" id="ai"></div>
+   <div class="mid"><div class="deck" id="deck"></div><div class="trick" id="trick"></div></div>
+   <div class="row mine" id="me"></div>
+  </div>
+  <div class="actions"><button class="btn hidden" id="swap" type="button"></button><button class="btn" id="opts" type="button">Abandonar y cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/cartas.js"></script>
+<script src="../assets/online.js"></script>
+<script>
+{
+const S=Salon,C=Cartas,$=id=>document.getElementById(id);
+S.init({id:'brisca',title:'Brisca',steps:[
+ ['El reparto','Cada uno recibe 3 cartas. La siguiente carta se pone boca arriba bajo el mazo: su palo es el triunfo (el más fuerte de la partida).'],
+ ['Cada baza','Quien sale juega una carta y el otro contesta con la que quiera (no hay que seguir el palo). Gana la baza el triunfo más alto; si no hay triunfos, la carta más alta del palo con que se salió.'],
+ ['Orden de fuerza','As, 3, rey, caballo, sota, 7, 6, 5, 4 y 2.'],
+ ['Puntos','As 11, 3 10, rey 4, caballo 3 y sota 2. El resto no vale nada. En total hay 120: gana quien consigue más de 60.'],
+ ['Robar y cambiar','Tras cada baza, roba primero quien la gana, y sale él. Si tienes el 7 del triunfo puedes cambiarlo por la carta de triunfo cuando es un as, un 3 o una figura; con el 2 puedes cambiarla cuando es un 4, 5, 6 o 7. Aparece un botón cuando puedes hacerlo.'],
+ ['Cómo jugar','Toca una de tus cartas para echarla a la mesa.']]});
+const ORD=[1,3,12,11,10,7,6,5,4,2],PTS={1:11,3:10,12:4,11:3,10:2};const str=c=>10-ORD.indexOf(c.r),pts=c=>PTS[c.r]||0;
+const pref=S.store.get('bri',{l:'2',g:'1'});
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);
+const sGames=S.seg($('sGames'),[{v:'1',l:'1 juego'},{v:'3',l:'Al mejor de 3'}],pref.g);
+let cfg,deck,trump,H,pile,table,lead,turn,wins,games=0,busy=false,seen,ON=false,MY=0,Q=[];
+const L=seat=>ON?(seat===MY?0:1):seat,opN=()=>ON?Online.nameOf(1-MY):'Máquina';
+const OL={game:'brisca',min:2,max:2,onStart:info=>{ON=true;MY=info.seat;cfg={l:2,g:+(info.opts.g||1)};wins=[0,0];games=0;$('setup').classList.add('hidden');$('play').classList.remove('hidden');$('cAi').innerHTML=`${opN()} <b id="pAi">0</b> pts`;
+ Online.onState(m=>{if(m.t==='deal'){document.querySelectorAll('.modal').forEach(e=>e.remove());if(m.reset)wins=[0,0];deal(m);return}Q.push(m);pumpB()});
+ if(info.host)deal();else $('status').textContent='Esperando el reparto…'}};
+function pumpB(){if(!Q.length||busy||turn!==1||table.length>=2)return;const m=Q.shift();if(m.t==='w'){doSwap(1);pumpB();return}if(m.t==='p'){const c=H[1].find(x=>x.r===m.c.r&&x.s===m.c.s);if(c)play(1,c)}}
+const isHost=()=>Online.room&&Online.room.data&&Online.room.data.host===Online.uid;
+Online.autoJoin(OL);
+$('goOn').onclick=()=>Online.open({...OL,opts:{g:+sGames.get()}});
+$('go').onclick=()=>{cfg={l:+sLvl.get(),g:+sGames.get()};S.store.set('bri',{l:String(cfg.l),g:String(cfg.g)});wins=[0,0];games=0;$('setup').classList.add('hidden');$('play').classList.remove('hidden');deal()};
+$('opts').onclick=()=>{busy=true;if(ON){Online.leave();ON=false}$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+function deal(g){deck=g&&g.deck?g.deck.map(c=>({r:c.r,s:c.s})):S.shuffle(C.baraja());const full=deck.map(c=>({r:c.r,s:c.s}));H=[[],[]];const A=L(0),B=L(1);for(let k=0;k<3;k++){H[A].push(deck.pop());H[B].push(deck.pop())}trump=deck.shift();pile=[0,0];table=[];Q=[];
+ const leadSeat=g&&g.deck?g.lead:games%2;lead=L(leadSeat);turn=lead;games++;busy=false;seen=[trump];if(ON&&!(g&&g.deck))Online.send({t:'deal',deck:full,lead:leadSeat,reset:!!(g&&g.reset)});render();next()}
+function beats(a,b){/* ¿gana b a a (a sale)? */if(b.s===a.s)return str(b)>str(a);return b.s===trump.s}
+function swapCard(p){if(!deck.length)return null;const need=[1,3,12,11,10].includes(trump.r)?7:2;return H[p].find(c=>c.s===trump.s&&c.r===need)||null}
+function doSwap(p){const c=swapCard(p);if(!c)return;const i=H[p].indexOf(c);H[p][i]=trump;trump=c;S.sound('flip');S.toast((p?'La máquina cambia':'Cambias')+` el ${c.r} por la carta de triunfo`,1500);render()}
+function next(){render();if(table.length===2)return resolve();if(!H[0].length&&!H[1].length)return endGame();
+ if(turn===1&&ON){$('status').textContent='Juega '+opN()+'…';setTimeout(pumpB,50);return}
+ if(turn===1){busy=true;$('status').textContent='Juega la máquina…';setTimeout(()=>{busy=false;if(cfg.l>1&&swapCard(1))doSwap(1);play(1,aiPick())},750)}else $('status').textContent=table.length?'Contesta: toca una carta':'Sales tú: toca una carta'}
+function play(p,c){if(busy&&p===0)return;H[p].splice(H[p].indexOf(c),1);table.push({p,c});seen.push(c);S.sound('drop');turn=1-p;render();if(table.length===2){busy=true;setTimeout(()=>{busy=false;next()},900)}else next()}
+function resolve(){const [a,b]=table;const w=beats(a.c,b.c)?b.p:a.p;const got=pts(a.c)+pts(b.c);pile[w]+=got;S.sound(w===0?'pop':'tick');if(got>=10)S.toast((w===0?'¡Te llevas ':opN()+' se lleva ')+got+' puntos!',1100);
+ table=[];if(deck.length){const order=[w,1-w];for(const p of order){if(deck.length)H[p].push(deck.pop());else{H[p].push(trump);trump={...trump,taken:true}}}}
+ lead=w;turn=w;render();next()}
+function aiPick(){const h=H[1];if(cfg.l===1)return h[Math.random()*h.length|0];
+ const cheap=arr=>arr.slice().sort((x,y)=>(pts(x)+(x.s===trump.s?6:0))-(pts(y)+(y.s===trump.s?6:0))||str(x)-str(y))[0];
+ if(cfg.l===3&&!deck.length&&H[0].length)return endgamePick();
+ if(table.length){const a=table[0].c;const win=h.filter(c=>beats(a,c));const val=pts(a);
+  if(win.length){const nonT=win.filter(c=>c.s!==trump.s);const tW=win.filter(c=>c.s===trump.s);
+   if(nonT.length&&(val>0||pts(nonT[0])>0))return nonT.sort((x,y)=>pts(y)-pts(x))[0];
+   if(val>=(cfg.l===3?3:4)&&tW.length)return tW.sort((x,y)=>str(x)-str(y))[0];if(nonT.length&&val===0&&nonT.some(c=>pts(c)===0))return nonT.filter(c=>pts(c)===0)[0]}
+  return cheap(h)}
+ const safe=h.filter(c=>c.s!==trump.s&&pts(c)===0);return safe.length?safe.sort((x,y)=>str(x)-str(y))[0]:cheap(h)}
+function endgamePick(){const mine=H[1].slice(),opp=H[0].slice();
+ const solve=(m,o,ledBy,leadCard)=>{if(!m.length&&!o.length)return 0;let best=-1e9;
+  if(leadCard){for(const c of (ledBy===0?m:o)){}}
+  const me=ledBy===1;
+  if(!leadCard){const list=me?m:o;let bv=me?-1e9:1e9;for(const c of list){const v=solve(me?m.filter(x=>x!==c):m,me?o:o.filter(x=>x!==c),ledBy,{c,by:ledBy});if(me?v>bv:v<bv)bv=v}return bv}
+  const resp=leadCard.by===1?o:m;let bv=leadCard.by===1?1e9:-1e9;for(const c of resp){const nm=leadCard.by===1?m:m.filter(x=>x!==c),no=leadCard.by===1?o.filter(x=>x!==c):o;const w=beats(leadCard.c,c)?1-leadCard.by:leadCard.by;const g=pts(leadCard.c)+pts(c);const v=(w===1?g:-g)+solve(nm,no,w,null);if(leadCard.by===1?v<bv:v>bv)bv=v}return bv};
+ if(table.length){const a=table[0].c;let bv=-1e9,bc=mine[0];for(const c of mine){const w=beats(a,c)?1:0;const g=pts(a)+pts(c);const v=(w?g:-g)+solve(mine.filter(x=>x!==c),opp,w,null);if(v>bv){bv=v;bc=c}}return bc}
+ let bv=-1e9,bc=mine[0];for(const c of mine){const v=solve(mine.filter(x=>x!==c),opp,1,{c,by:1});if(v>bv){bv=v;bc=c}}return bc}
+function render(){const cs=c=>`<div class="cw">${C.es(c.r,c.s)}</div>`;
+ $('ai').innerHTML=H[1].map(()=>`<div class="cw">${C.back()}</div>`).join('');
+ $('me').innerHTML=H[0].map((c,i)=>`<div class="cw" data-i="${i}" role="button" tabindex="0" aria-label="${C.esName(c.r,c.s)}">${C.es(c.r,c.s)}</div>`).join('');
+ const myTurn=turn===0&&table.length<2&&!busy;$('me').classList.toggle('off',!myTurn);
+ $('me').querySelectorAll('.cw').forEach(e=>e.onclick=()=>{if(turn===0&&table.length<2&&!busy){const c=H[0][+e.dataset.i];if(ON)Online.send({t:'p',c:{r:c.r,s:c.s}});play(0,c)}});
+ $('trick').innerHTML=table.map(t=>`<div class="cw">${C.es(t.c.r,t.c.s)}<div class="lab">${t.p?'Máquina':'Tú'}</div></div>`).join('');
+ $('deck').innerHTML=(trump&&!trump.taken?`<div class="tr" title="Triunfo">${C.es(trump.r,trump.s)}</div>`:'')+(deck.length?`<div class="bk">${C.back()}</div>`:'')+`<b>Triunfo: ${C.ES[trump.s].n} · quedan ${deck.length+(trump.taken?0:1)}</b>`;
+ $('pMe').textContent=pile[0];$('pAi').textContent=pile[1];$('g').textContent=wins.join(' – ');$('cMe').classList.toggle('on',turn===0);$('cAi').classList.toggle('on',turn===1);
+ const sw=turn===0&&!table.length&&swapCard(0);$('swap').classList.toggle('hidden',!sw);if(sw){$('swap').textContent=`Cambiar mi ${sw.r} por el triunfo`;$('swap').onclick=()=>{if(ON)Online.send({t:'w'});doSwap(0)}}}
+function endGame(){const [a,b]=pile;const w=a>60?0:b>60?1:-1;if(w>=0)wins[w]++;render();const need=cfg.g===1?1:2;const done=wins[0]>=need||wins[1]>=need;
+ const title=w<0?'Empate a 60':w===0?'¡Ganas este juego!':opN()+' gana este juego';
+ if(done){const champ=wins[0]>=need?0:1;S.stat('brisca',champ===0?'win':'loss');S.result({title:champ===0?'¡Has ganado la partida!':'Gana '+(ON?opN():'la máquina'),big:`${a} – ${b}`,sub:cfg.g===3?`Juegos: ${wins.join(' – ')}`:'puntos',win:champ===0,lose:champ!==0,again:()=>{if(ON&&!isHost()){S.toast('La revancha la reparte el anfitrión');return}wins=[0,0];games=0;deal(ON?{reset:true}:null)},menu:()=>$('opts').click()});return}
+ w===0?S.sound('win'):S.sound('lose');S.modal({title,html:`<div class="big-res">${a} – ${b}</div><p class="res-sub">Juegos: ${wins.join(' – ')}</p>`,buttons:[{label:'Siguiente juego',primary:true,onClick:()=>{if(ON&&!isHost()){S.toast('El siguiente juego lo reparte el anfitrión');return}deal()}}],dismiss:false})}
+}
+</script>
+</body>
+</html>

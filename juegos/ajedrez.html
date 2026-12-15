@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ajedrez · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Ajedrez completo con todas las reglas (enroque, captura al paso, coronación, tablas) en versión clásica o aleatoria Fischer 960. Contra la máquina en tres niveles o a dos jugadores, con jugadas legales resaltadas, deshacer y piezas capturadas.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.cw{width:min(94vw,560px);display:grid;gap:6px}
+.cap{min-height:26px;display:flex;flex-wrap:wrap;gap:0;align-items:center}
+.cap{height:26px;overflow:hidden}
+.cap svg{width:22px;height:22px;margin-right:-5px;flex:none}
+.cap b{margin-left:10px;font:600 13px var(--fb);color:var(--muted)}
+.cb{aspect-ratio:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));border-radius:12px;overflow:hidden;box-shadow:var(--shadow);user-select:none;border:6px solid #3f2a1c}
+.q{position:relative;cursor:pointer;min-width:0;min-height:0;overflow:hidden}
+.q.l{background:#efe3cc}.q.d{background:#6e9b8a}
+.q.last.l{background:#f4dd84}.q.last.d{background:#bcb253}
+.q.sel{background:#f7cf55!important}
+.q.chk{background:radial-gradient(circle,#ef4444 0,#ef444488 45%,transparent 72%)!important}
+.q svg{position:absolute;left:6%;top:6%;width:88%;height:88%;z-index:1;filter:drop-shadow(0 2px 2px #0005)}
+.q.tg::after{content:"";position:absolute;left:36%;top:36%;width:28%;height:28%;border-radius:50%;background:#0f172a40;z-index:2}
+.q.tgc::after{content:"";position:absolute;inset:4%;z-index:2;border-radius:50%;border:5px solid #0f172a40}
+.q .co{position:absolute;font:700 10px var(--fb);opacity:.7;z-index:0}
+.q .co.f{right:3px;bottom:1px}.q .co.r{left:3px;top:1px}
+.q.l .co{color:#6e9b8a}.q.d .co{color:#efe3cc}
+.pm{display:flex;gap:10px;justify-content:center;margin-top:8px}
+.pm button{width:72px;height:72px;border-radius:16px;border:1px solid var(--line);background:var(--surface);cursor:pointer}
+.pm svg{width:56px;height:56px}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Variante</label><div id="sVar"></div></div>
+  <div class="row"><label class="t">Rival</label><div id="sRival"></div></div>
+  <div class="row" id="rowLvl"><label class="t">Nivel de la máquina</label><div id="sLvl"></div></div>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip" id="c1"><span class="dot" style="background:#f8fafc;box-shadow:0 0 0 1px #0004"></span><span id="n1">Tú</span></span><span class="chip" id="c2"><span class="dot" style="background:#111827"></span><span id="n2">Máquina</span></span></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="cw"><div class="cap" id="capTop"></div><div class="cb" id="cb"></div><div class="cap" id="capBot"></div></div>
+  <div class="actions"><button class="btn" id="undo" type="button"></button><button class="btn" id="again" type="button">Nueva partida</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/online.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'ajedrez',title:'Ajedrez',steps:[
+ ['Elige variante y rival','Clásico, o aleatorio (Fischer 960): las piezas de la primera fila empiezan en un orden al azar, igual para los dos, y no sirven las aperturas memorizadas. Contra la máquina o a dos jugadores.'],
+ ['Mueve una pieza','Toca una de tus piezas: se marcan con puntos las casillas a las que puede ir (con un aro si es una captura). Toca el destino. La última jugada queda resaltada.'],
+ ['Jaque y jaque mate','Si tu rey está amenazado (jaque), su casilla se pone roja y tienes que salvarlo. Si no hay forma, es jaque mate y la partida termina.'],
+ ['Jugadas especiales','Enroque: toca el rey y después la torre (o la casilla donde acaba el rey). Captura al paso y coronación también están incluidas: al coronar eliges la pieza nueva.'],
+ ['Tablas','Hay empate si el que mueve no tiene jugadas pero no está en jaque (rey ahogado), si se repite tres veces la misma posición, tras 50 jugadas sin capturas ni movimientos de peón o si no queda material para dar mate.'],
+ ['Ayudas','«Deshacer» retrocede tu última jugada. Contra la máquina cambias de color en cada partida nueva; con negras, el tablero se gira.']]});
+$('undo').innerHTML=S.IC.undo+'Deshacer';
+/* ---------- piezas SVG ---------- */
+const BASE='<path d="M11 38h23v3.5H11z"/><path d="M13.5 34.5h18l1.5 3.5H12z"/>';
+const SHAPE={p:'<circle cx="22.5" cy="13" r="5.2"/><path d="M18 19h9l-1.5 2.5c2.5 3 4 8 4.5 13h-14c.5-5 2-10 4.5-13z"/>',
+ r:'<path d="M12 8.5h4.5v3h3v-3h6v3h3v-3H33v6.5l-3.5 3V31h-14V18L12 15z"/><path d="M14.5 31h16l1 3.5h-18z"/>',
+ n:'<path d="M23 9c8 1 12 7 12 17v8.5H16.5c0-4.5 2-6.5 6.5-8.5 2-1 3-3 2-5.5-1.5 2-3.5 3-5.5 3-2 2.5-4.5 3-6.5 1-1.5-2 0-4.5 2.5-6.5 2-3 3.5-6 4.5-8l1-3 2 2z"/>',
+ b:'<circle cx="22.5" cy="7.5" r="2.6"/><path d="M22.5 10c-5.5 3.5-8 8-8 12 0 3 2 5 3.5 6.5h9c1.5-1.5 3.5-3.5 3.5-6.5 0-4-2.5-8.5-8-12z"/><path d="M17 28.5h11l1.5 6H15.5z"/>',
+ q:'<path d="M8.5 13l4.5 16.5h19L36.5 13l-6.5 8-3-11-4.5 10-4.5-10-3 11z"/><circle cx="8.5" cy="12" r="2.5"/><circle cx="15" cy="9.5" r="2.5"/><circle cx="22.5" cy="8" r="2.5"/><circle cx="30" cy="9.5" r="2.5"/><circle cx="36.5" cy="12" r="2.5"/><path d="M13 29.5h19l1 5H12z"/>',
+ k:'<path d="M21 3.5h3v4h3.5v3H24v3.5h-3V10.5h-3.5v-3H21z"/><path d="M22.5 14.5c-6.5 0-11.5 4.5-11.5 9.5 0 3.5 2 6.5 3.5 8.5h16c1.5-2 3.5-5 3.5-8.5 0-5-5-9.5-11.5-9.5z"/><path d="M14.5 32.5h16l1 2h-18z"/>'};
+const svgP=p=>{const w=p===p.toUpperCase(),t=p.toLowerCase();return `<svg viewBox="0 0 45 45"><g fill="${w?'#fbfaf5':'#1f2430'}" stroke="${w?'#1f2430':'#cbd5e1'}" stroke-width="${w?1.5:1.1}" stroke-linejoin="round">${SHAPE[t]}${t==='p'||t==='r'?BASE.replace('M13.5 34.5h18l1.5 3.5H12z','M13.5 34.5h18l1.5 3.5H12z'):BASE}</g>${t==='n'?`<circle cx="27" cy="15" r="1.4" fill="${w?'#1f2430':'#cbd5e1'}"/>`:''}${t==='b'?`<path d="M24.5 15l-4 5" stroke="${w?'#1f2430':'#cbd5e1'}" stroke-width="1.6" stroke-linecap="round"/>`:''}</svg>`};
+/* ---------- motor ---------- */
+const VAL={p:100,n:320,b:330,r:500,q:900,k:0};
+const PST={p:[0,0,0,0,0,0,0,0,50,50,50,50,50,50,50,50,10,10,20,30,30,20,10,10,5,5,10,25,25,10,5,5,0,0,0,20,20,0,0,0,5,-5,-10,0,0,-10,-5,5,5,10,10,-20,-20,10,10,5,0,0,0,0,0,0,0,0],
+ n:[-50,-40,-30,-30,-30,-30,-40,-50,-40,-20,0,0,0,0,-20,-40,-30,0,10,15,15,10,0,-30,-30,5,15,20,20,15,5,-30,-30,0,15,20,20,15,0,-30,-30,5,10,15,15,10,5,-30,-40,-20,0,5,5,0,-20,-40,-50,-40,-30,-30,-30,-30,-40,-50],
+ b:[-20,-10,-10,-10,-10,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,10,10,5,0,-10,-10,5,5,10,10,5,5,-10,-10,0,10,10,10,10,0,-10,-10,10,10,10,10,10,10,-10,-10,5,0,0,0,0,5,-10,-20,-10,-10,-10,-10,-10,-10,-20],
+ r:[0,0,0,0,0,0,0,0,5,10,10,10,10,10,10,5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,0,0,0,5,5,0,0,0],
+ q:[-20,-10,-10,-5,-5,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,5,5,5,0,-10,-5,0,5,5,5,5,0,-5,0,0,5,5,5,5,0,-5,-10,5,5,5,5,5,0,-10,-10,0,5,0,0,0,0,-10,-20,-10,-10,-5,-5,-10,-10,-20],
+ k:[-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-20,-30,-30,-40,-40,-30,-30,-20,-10,-20,-20,-20,-20,-20,-20,-10,20,20,0,0,0,0,20,20,20,30,10,0,0,10,30,20]};
+const col=p=>p?(p===p.toUpperCase()?'w':'b'):null,R=s=>s>>3,F=s=>s&7,O=c=>c==='w'?'b':'w';
+const KN=[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]],KG=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]],DG=[[-1,-1],[-1,1],[1,-1],[1,1]],OR=[[-1,0],[1,0],[0,-1],[0,1]];
+function attacked(b,sq,by){const r=R(sq),f=F(sq);const pr=by==='w'?r+1:r-1,P=by==='w'?'P':'p';
+ if(pr>=0&&pr<8){if(f>0&&b[pr*8+f-1]===P)return true;if(f<7&&b[pr*8+f+1]===P)return true}
+ const N=by==='w'?'N':'n',K=by==='w'?'K':'k';for(const [dr,df] of KN){const rr=r+dr,ff=f+df;if(rr>=0&&rr<8&&ff>=0&&ff<8&&b[rr*8+ff]===N)return true}
+ for(const [dr,df] of KG){const rr=r+dr,ff=f+df;if(rr>=0&&rr<8&&ff>=0&&ff<8&&b[rr*8+ff]===K)return true}
+ const ray=(ds,a,c)=>{for(const [dr,df] of ds){let rr=r+dr,ff=f+df;while(rr>=0&&rr<8&&ff>=0&&ff<8){const p=b[rr*8+ff];if(p){if(p===a||p===c)return true;break}rr+=dr;ff+=df}}return false};
+ return by==='w'?(ray(DG,'B','Q')||ray(OR,'R','Q')):(ray(DG,'b','q')||ray(OR,'r','q'))}
+const kingSq=(b,c)=>b.indexOf(c==='w'?'K':'k');
+function pseudo(st,capsOnly){const b=st.b,c=st.turn,ms=[];
+ for(let s=0;s<64;s++){const p=b[s];if(!p||col(p)!==c)continue;const t=p.toLowerCase(),r=R(s),f=F(s);
+  const add=(to,x)=>{const cap=b[to];if(capsOnly&&!cap&&!(x&&x.ep)&&!(x&&x.prom))return;ms.push({from:s,to,p,cap:cap||(x&&x.ep?(c==='w'?'p':'P'):null),...x})};
+  if(t==='p'){const d=c==='w'?-1:1,start=c==='w'?6:1,last=c==='w'?0:7;const one=s+8*d;
+   if(R(one)>=0&&R(one)<8&&!b[one]){if(R(one)===last)for(const q of 'qrbn')add(one,{prom:c==='w'?q.toUpperCase():q});else{add(one);if(r===start&&!b[one+8*d])add(one+8*d,{dbl:true})}}
+   for(const df of [-1,1]){const ff=f+df;if(ff<0||ff>7)continue;const to=(r+d)*8+ff;if(b[to]&&col(b[to])!==c){if(R(to)===last)for(const q of 'qrbn')add(to,{prom:c==='w'?q.toUpperCase():q});else add(to)}else if(to===st.ep)add(to,{ep:true})}}
+  else if(t==='n'||t==='k'){for(const [dr,df] of (t==='n'?KN:KG)){const rr=r+dr,ff=f+df;if(rr<0||rr>7||ff<0||ff>7)continue;const to=rr*8+ff;if(!b[to]||col(b[to])!==c)add(to)}}
+  else{for(const [dr,df] of (t==='b'?DG:t==='r'?OR:[...DG,...OR])){let rr=r+dr,ff=f+df;while(rr>=0&&rr<8&&ff>=0&&ff<8){const to=rr*8+ff;if(b[to]){if(col(b[to])!==c)add(to);break}add(to);rr+=dr;ff+=df}}}}
+ if(!capsOnly){const k=kingSq(b,c);for(const side of ['K','Q']){const rk=st.cr[c+side];if(rk==null)continue;const row=c==='w'?56:0;const kTo=row+(side==='K'?6:2),rTo=row+(side==='K'?5:3);
+   const lo=Math.min(k,kTo,rk,rTo),hi=Math.max(k,kTo,rk,rTo);let ok=true;for(let s=lo;s<=hi;s++)if(s!==k&&s!==rk&&b[s]){ok=false;break}if(!ok)continue;
+   const kl=Math.min(k,kTo),kh=Math.max(k,kTo);for(let s=kl;s<=kh;s++)if(attacked(b,s,O(c))){ok=false;break}if(!ok)continue;
+   ms.push({from:k,to:rk,p:b[k],cap:null,castle:side,rk,kTo,rTo})}}
+ return ms}
+function make(st,m){const b=st.b.slice(),c=st.turn;const cr={...st.cr};
+ if(m.castle){b[m.from]=null;b[m.rk]=null;b[m.kTo]=m.p;b[m.rTo]=c==='w'?'R':'r';cr[c+'K']=null;cr[c+'Q']=null}
+ else{b[m.to]=m.prom||m.p;b[m.from]=null;if(m.ep)b[m.to+(c==='w'?8:-8)]=null;
+  if(m.p.toLowerCase()==='k'){cr[c+'K']=null;cr[c+'Q']=null}
+  for(const k of ['wK','wQ','bK','bQ'])if(cr[k]===m.from||cr[k]===m.to)cr[k]=null}
+ return {b,turn:O(c),cr,ep:m.dbl?(m.from+m.to)/2:-1,half:(m.cap||m.p.toLowerCase()==='p')?0:st.half+1}}
+function legal(st){return pseudo(st).filter(m=>{const n=make(st,m);return !attacked(n.b,kingSq(n.b,st.turn),n.turn)})}
+const inCheck=st=>attacked(st.b,kingSq(st.b,st.turn),O(st.turn));
+const keyOf=st=>st.b.map(p=>p||'.').join('')+st.turn+Object.values(st.cr).join(',')+st.ep;
+function evalS(st){let v=0;for(let s=0;s<64;s++){const p=st.b[s];if(!p)continue;const t=p.toLowerCase(),w=p!==t;const x=VAL[t]+PST[t][w?s:(7-R(s))*8+F(s)];v+=w?x:-x}return st.turn==='w'?v:-v}
+let nodes,t0,lim;
+function quies(st,a,be,dq){const sp=evalS(st);if(sp>=be)return sp;if(sp>a)a=sp;if(dq>6)return sp;const ms=pseudo(st,true).sort((x,y)=>VAL[(y.cap||'p').toLowerCase()]-VAL[(x.cap||'p').toLowerCase()]);
+ for(const m of ms){const n=make(st,m);if(attacked(n.b,kingSq(n.b,st.turn),n.turn))continue;const v=-quies(n,-be,-a,dq+1);if(v>=be)return v;if(v>a)a=v}return a}
+function search(st,d,a,be,ply){if(++nodes%1024===0&&performance.now()-t0>lim)throw 0;if(d<=0)return quies(st,a,be,0);
+ const ms=pseudo(st).sort((x,y)=>(y.cap?VAL[y.cap.toLowerCase()]*10-VAL[y.p.toLowerCase()]:0)+(y.prom?800:0)-((x.cap?VAL[x.cap.toLowerCase()]*10-VAL[x.p.toLowerCase()]:0)+(x.prom?800:0)));
+ let best=-1e9,any=false;for(const m of ms){const n=make(st,m);if(attacked(n.b,kingSq(n.b,st.turn),n.turn))continue;any=true;const v=-search(n,d-1,-be,-a,ply+1);if(v>best)best=v;if(v>a)a=v;if(a>=be)break}
+ if(!any)return inCheck(st)?-100000+ply:0;return best}
+function ai(){const ms=legal(G);if(cfg.l===1&&Math.random()<.35)return ms[Math.random()*ms.length|0];
+ const maxD=cfg.l===1?1:cfg.l===2?3:6;lim=cfg.l===3?1800:cfg.l===2?900:300;t0=performance.now();let best=ms[0],order=S.shuffle(ms.slice());
+ for(let d=1;d<=maxD;d++){nodes=0;try{let bv=-1e9,bm=null;const sc=[];for(const m of order){const v=-search(make(G,m),d-1,-1e9,-bv+0,1)+(cfg.l===1?Math.random()*60:Math.random()*4);sc.push([v,m]);if(v>bv){bv=v;bm=m}}best=bm;order=sc.sort((a,b)=>b[0]-a[0]).map(x=>x[1])}catch(e){break}}return best}
+/* ---------- partida ---------- */
+const pref=S.store.get('chess',{v:'clasico',r:'cpu',l:'2'});
+const sVar=S.seg($('sVar'),[{v:'clasico',l:'Clásico'},{v:'960',l:'Aleatorio',s:'Fischer 960'}],pref.v);
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);
+const sRival=S.seg($('sRival'),[{v:'cpu',l:'Contra la máquina'},{v:'2p',l:'2 jugadores'},{v:'online',l:'En línea'}],pref.r,v=>$('rowLvl').classList.toggle('hidden',v!=='cpu'));$('rowLvl').classList.toggle('hidden',pref.r!=='cpu');
+let cfg,G,human,games=0,sel=-1,moves=[],busy=false,over=false,hist=[],reps={},last=null;
+const vs=()=>cfg.r==='cpu',on=()=>cfg&&cfg.r==='online';let MY='w';
+const OL={game:'ajedrez',min:2,max:2,onStart:info=>{cfg={v:info.opts.v||'clasico',r:'online',l:2};games=0;MY=info.seat===0?'w':'b';human=MY;$('setup').classList.add('hidden');$('play').classList.remove('hidden');
+ Online.onState(s=>{document.querySelectorAll('.modal').forEach(m=>m.remove());const fresh=s.fresh;G=s.G;reps=s.reps;last=s.last;games=s.games;human=MY;over=false;busy=false;sel=-1;hist=[];if(fresh){names();build()}else S.sound(s.snd||'move');refresh()});
+ if(info.host)newGame();else{names();build();$('status').textContent='Esperando a que empiece la partida…'}}};
+function names(){$('n1').textContent=vs()?(human==='w'?'Tú':'Máquina'):on()?(MY==='w'?'Tú':Online.nameOf(0)):'Blancas';$('n2').textContent=vs()?(human==='b'?'Tú':'Máquina'):on()?(MY==='b'?'Tú':Online.nameOf(1)):'Negras'}
+Online.autoJoin(OL);
+$('go').onclick=()=>{cfg={v:sVar.get(),r:sRival.get(),l:+sLvl.get()};S.store.set('chess',{v:cfg.v,r:cfg.r,l:String(cfg.l)});games=0;if(on()){Online.open({...OL,opts:{v:cfg.v}});return}$('setup').classList.add('hidden');$('play').classList.remove('hidden');newGame()};
+$('opts').onclick=()=>{busy=false;if(on())Online.leave();$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('again').onclick=()=>{if(!busy)newGame()};
+$('undo').onclick=()=>{if(busy||!hist.length)return;let h=hist.pop();if(vs()&&h.G.turn!==human&&hist.length)h=hist.pop();G=h.G;reps=h.reps;last=h.last;over=false;sel=-1;refresh()};
+function backRank(){if(cfg.v==='clasico')return 'rnbqkbnr';const a=Array(8).fill(null);const r=n=>Math.random()*n|0;a[r(4)*2]='b';a[r(4)*2+1]='b';
+ const fr=()=>a.map((x,i)=>x?-1:i).filter(i=>i>=0);let e=fr();a[e[r(e.length)]]='q';e=fr();a[e[r(e.length)]]='n';e=fr();a[e[r(e.length)]]='n';e=fr();a[e[0]]='r';a[e[1]]='k';a[e[2]]='r';return a.join('')}
+function newGame(){const br=backRank();const b=Array(64).fill(null);for(let f=0;f<8;f++){b[f]=br[f];b[8+f]='p';b[48+f]='P';b[56+f]=br[f].toUpperCase()}
+ const ki=br.indexOf('k'),rl=br.indexOf('r'),rr=br.lastIndexOf('r');G={b,turn:'w',cr:{wK:56+rr,wQ:56+rl,bK:rr,bQ:rl},ep:-1,half:0};
+ human=vs()?(games%2===0?'w':'b'):on()?MY:'w';games++;hist=[];reps={};reps[keyOf(G)]=1;last=null;sel=-1;over=false;busy=false;
+ names();build();refresh();if(on())Online.send({fresh:true,G,reps,last,games})}
+const flip=()=>(vs()||on())&&human==='b';
+function build(){const cb=$('cb');cb.innerHTML='';for(let k=0;k<64;k++){const s=flip()?63-k:k;const d=document.createElement('div');d.className='q '+((R(s)+F(s))%2?'d':'l');d.dataset.s=s;d.onclick=()=>tap(s);cb.appendChild(d)}}
+function insufficient(b){const ps=b.filter(p=>p&&p.toLowerCase()!=='k');if(!ps.length)return true;if(ps.length===1&&'nbNB'.includes(ps[0]))return true;return false}
+function refresh(){moves=legal(G);draw();const chk=inCheck(G);let end=null;
+ if(!moves.length)end=chk?{w:O(G.turn),t:'¡Jaque mate!'}:{w:'D',t:'Rey ahogado: tablas'};else if(G.half>=100)end={w:'D',t:'Tablas por la regla de las 50 jugadas'};else if(reps[keyOf(G)]>=3)end={w:'D',t:'Tablas por repetición'};else if(insufficient(G.b))end={w:'D',t:'Tablas: no queda material para dar mate'};
+ $('c1').classList.toggle('on',!end&&G.turn==='w');$('c2').classList.toggle('on',!end&&G.turn==='b');$('undo').disabled=!hist.length||on();
+ if(end)return finish(end);
+ const you=!(vs()||on())||G.turn===human;$('status').textContent=(you?(vs()||on()?'Te toca':'Juegan las '+(G.turn==='w'?'blancas':'negras')):on()?'Juega '+Online.nameOf(G.turn==='w'?0:1):'La máquina está pensando…')+(chk?' · ¡Jaque!':'');
+ if(vs()&&G.turn!==human){busy=true;setTimeout(()=>{const m=ai();busy=false;doMove(m)},200)}}
+function draw(){const tg=sel>=0?moves.filter(m=>m.from===sel):[];const tset=new Map();tg.forEach(m=>{tset.set(m.to,m);if(m.castle)tset.set(m.kTo,m)});const chk=inCheck(G)?kingSq(G.b,G.turn):-1;
+ $('cb').querySelectorAll('.q').forEach(e=>{const s=+e.dataset.s,p=G.b[s];e.className='q '+((R(s)+F(s))%2?'d':'l')+(last&&(last.from===s||last.to===s)?' last':'')+(s===sel?' sel':'')+(s===chk?' chk':'')+(tset.has(s)?(p&&!tset.get(s).castle?' tgc':' tg'):'');
+  const showF=flip()?R(s)===0:R(s)===7,showR=flip()?F(s)===7:F(s)===0;e.innerHTML=(p?svgP(p):'')+(showF?`<span class="co f">${'abcdefgh'[F(s)]}</span>`:'')+(showR?`<span class="co r">${8-R(s)}</span>`:'')});
+ const start={p:8,n:2,b:2,r:2,q:1};const capd={w:[],b:[]};for(const t in start){for(const c of ['w','b']){const have=G.b.filter(p=>p===(c==='w'?t.toUpperCase():t)).length;let miss=start[t]-have;if(t!=='p'){const proms=Math.max(0,G.b.filter(p=>p&&col(p)===c&&p.toLowerCase()===t).length-start[t]);miss=Math.max(0,miss)}for(let i=0;i<miss;i++)capd[c].push(c==='w'?t.toUpperCase():t)}}
+ const mat=c=>capd[c].reduce((a,p)=>a+VAL[p.toLowerCase()],0);const diff=(mat('b')-mat('w'))/100;
+ const row=(c,adv)=>capd[c].sort((a,b)=>VAL[b.toLowerCase()]-VAL[a.toLowerCase()]).map(svgP).join('')+(adv>0?`<b>+${adv}</b>`:'');
+ const bottom=flip()?'b':'w';$('capBot').innerHTML=row(bottom==='w'?'b':'w',bottom==='w'?diff:-diff);$('capTop').innerHTML=row(bottom,bottom==='w'?-diff:diff)}
+function tap(s){if(busy||over||((vs()||on())&&G.turn!==human))return;const p=G.b[s];
+ if(sel>=0){const cand=moves.filter(m=>m.from===sel&&(m.to===s||(m.castle&&m.kTo===s)));if(cand.length){if(cand[0].prom){choosePromo(cand);return}hist.push({G,reps:{...reps},last});doMove(cand[0]);return}}
+ if(p&&col(p)===G.turn){sel=s;S.sound('tap');draw()}else{sel=-1;draw()}}
+function choosePromo(cand){const c=G.turn;const box=S.modal({title:'Elige la pieza',html:`<div class="pm">${'qrbn'.split('').map(t=>`<button type="button" data-t="${t}" aria-label="${{q:'Dama',r:'Torre',b:'Alfil',n:'Caballo'}[t]}">${svgP(c==='w'?t.toUpperCase():t)}</button>`).join('')}</div>`,buttons:[{label:'Cancelar'}]});
+ box.el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const t=b.dataset.t;const m=cand.find(x=>x.prom.toLowerCase()===t);box.close();hist.push({G,reps:{...reps},last});doMove(m)})}
+function doMove(m){if(!m)return;const cap=m.cap;G=make(G,m);last={from:m.from,to:m.castle?m.kTo:m.to};sel=-1;const k=keyOf(G);reps[k]=(reps[k]||0)+1;
+ S.sound(cap?'pop':m.castle?'flip':'move');if(inCheck(G))setTimeout(()=>S.sound('tick'),120);S.vibrate(cap?15:6);if(on())Online.send({G,reps,last,games,snd:cap?'pop':'move'});refresh()}
+function finish(e){over=true;draw();const me=vs()||on();const res=e.w==='D'?'draw':me?(e.w===human?'win':'loss'):'win';if(me)S.stat('ajedrez',res);
+ const t=e.w==='D'?'Tablas':me?(e.w===human?'¡Has ganado!':(vs()?'Gana la máquina':'Gana '+Online.nameOf(e.w==='w'?0:1))):'¡Ganan las '+(e.w==='w'?'blancas':'negras')+'!';$('status').textContent=e.t;
+ setTimeout(()=>S.result({title:t,big:e.w==='D'?'½ – ½':(e.w==='w'?'1 – 0':'0 – 1'),sub:e.t,win:res==='win',lose:res==='loss',again:newGame,menu:()=>$('opts').click()}),700)}
+}
+</script>
+</body>
+</html>

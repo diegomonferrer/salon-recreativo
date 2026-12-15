@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ojo de lince · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Ojo de lince, juego de percepción visual: entre muchas fichas casi iguales, encuentra la que tiene un tono distinto. Cada acierto agranda la cuadrícula y reduce la diferencia; 60 segundos y récord de nivel.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.og{width:min(92vw,480px);aspect-ratio:1;display:grid;gap:6px;padding:10px;border-radius:24px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+.og button{border:0;padding:0;border-radius:22%;cursor:pointer;transition:transform .12s}
+.og button:active{transform:scale(.9)}
+.og.bad{animation:sh .3s}
+@keyframes sh{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.og .hit{animation:hit .4s}
+@keyframes hit{50%{transform:scale(1.25);box-shadow:0 0 0 4px var(--teal)}}
+.tbar{width:min(92vw,480px);height:12px;border-radius:6px;background:var(--surface2);overflow:hidden}
+.tbar i{display:block;height:100%;background:var(--amber);width:100%}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Ojo de lince</h2>
+  <p style="margin:0;color:var(--muted)">Hay una ficha de un tono ligeramente distinto. ¡Encuéntrala!</p>
+  <p id="recs" style="margin:0;color:var(--muted);font-size:14px"></p>
+  <button class="btn primary big" id="go" type="button">Empezar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip">Nivel <b id="lvl">1</b></span><span class="chip">Tiempo <b id="time">60</b></span><span class="chip">Récord <b id="best">0</b></span></div>
+  <div class="tbar"><i id="tb"></i></div>
+  <div class="og" id="og"></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'ojo',title:'Ojo de lince',steps:[
+ ['Busca la distinta','Todas las fichas son del mismo color menos una, que tiene un tono un poco diferente.'],
+ ['Tócala','Si aciertas, pasas de nivel: aparecen más fichas y la diferencia de tono es cada vez más pequeña.'],
+ ['Cuidado con los fallos','Si tocas una ficha equivocada, pierdes 3 segundos.'],
+ ['Contra el reloj','Tienes 60 segundos. Tu marca es el nivel más alto que alcances.']]});
+const rec=()=>S.getRecord('mente-ojo')||0;$('recs').textContent=rec()?`Tu récord: nivel ${rec()}`:'';
+let lvl,tLeft,run,lastT,odd;
+$('go').onclick=()=>{$('setup').classList.add('hidden');$('play').classList.remove('hidden');lvl=1;tLeft=60;run=true;lastT=performance.now();build();loop()};
+function build(){const n=Math.min(2+Math.floor((lvl+1)/2),8);const h=Math.random()*360|0,s=55+Math.random()*25,l=45+Math.random()*15;const d=Math.max(3,26-lvl*1.6);odd=Math.random()*n*n|0;const dir=l>55?-1:1;
+ const og=$('og');og.style.gridTemplateColumns=`repeat(${n},1fr)`;og.innerHTML=Array.from({length:n*n},(_,i)=>`<button type="button" data-i="${i}" aria-label="Ficha" style="background:hsl(${h} ${s}% ${i===odd?l+dir*d:l}%)"></button>`).join('');
+ og.querySelectorAll('button').forEach(b=>b.onclick=()=>tap(+b.dataset.i,b));hud()}
+function tap(i,b){if(!run)return;if(i===odd){b.classList.add('hit');S.sound('pop');S.vibrate(10);lvl++;setTimeout(()=>{if(run)build()},180)}else{tLeft-=3;S.sound('error');S.vibrate(40);const og=$('og');og.classList.remove('bad');void og.offsetWidth;og.classList.add('bad')}}
+function hud(){$('lvl').textContent=lvl;$('best').textContent=Math.max(rec(),lvl)}
+function loop(){if(!run)return;const now=performance.now();tLeft-=(now-lastT)/1000;lastT=now;$('tb').style.width=Math.max(0,tLeft/60*100)+'%';$('time').textContent=Math.max(0,Math.ceil(tLeft));if(tLeft<=0)return end();requestAnimationFrame(loop)}
+function end(){run=false;const r=S.record('mente-ojo',lvl,'high');S.stat('ojo',r.isNew?'win':'loss');$('og').querySelectorAll('button')[odd]?.classList.add('hit');
+ S.result({title:'¡Tiempo!',big:'Nivel '+lvl,sub:r.isNew?'¡Nuevo récord!':'Récord: nivel '+r.best,win:r.isNew,again:()=>$('go').click(),menu:()=>{$('play').classList.add('hidden');$('setup').classList.remove('hidden')}})}
+}
+</script>
+</body>
+</html>

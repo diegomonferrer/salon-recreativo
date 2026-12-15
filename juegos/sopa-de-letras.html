@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sopa de letras · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Sopa de letras en castellano: encuentra las palabras escondidas arrastrando el dedo o el ratón sobre la cuadrícula. Ocho temas, tres tamaños y tres dificultades según las direcciones, con cronómetro y récords.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.sw{position:relative;width:min(94vw,560px);background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:8px;box-shadow:var(--shadow);touch-action:none;user-select:none;-webkit-user-select:none}
+.sg{display:grid;position:relative;z-index:2}
+.sl{aspect-ratio:1;display:grid;place-items:center;font:600 var(--fs) var(--fd);color:var(--ink);cursor:pointer}
+.ov{position:absolute;inset:8px;z-index:1;pointer-events:none}
+.ov line{stroke-linecap:round;opacity:.38}
+.ov line.cur{opacity:.5;stroke:var(--amber)}
+.wl{display:flex;flex-wrap:wrap;gap:6px 8px;justify-content:center;width:min(94vw,640px)}
+.wl span{font:600 14px var(--fb);padding:6px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line)}
+.wl span.f{text-decoration:line-through;opacity:.55;background:var(--teal-soft);border-color:transparent}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Tema</label><div id="sTheme"></div></div>
+  <div class="row"><label class="t">Tamaño</label><div id="sSize"></div></div>
+  <div class="row"><label class="t">Dificultad</label><div id="sDir"></div></div>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip" id="theme"></span><span class="chip">Encontradas <b id="found">0</b></span><span class="chip">Tiempo <b id="time">0:00</b></span></div>
+  <div class="sw" id="sw"><svg class="ov" id="ov"></svg><div class="sg" id="sg"></div></div>
+  <div class="wl" id="wl"></div>
+  <div class="actions"><button class="btn" id="again" type="button">Nueva sopa</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'sopa-de-letras',title:'Sopa de letras',steps:[
+ ['Elige tema, tamaño y dificultad','Fácil: palabras solo de izquierda a derecha y de arriba abajo. Normal: también en diagonal. Difícil: en las 8 direcciones, incluso al revés.'],
+ ['Busca las palabras de la lista','Están escondidas en la cuadrícula, en línea recta. Algunas comparten letras.'],
+ ['Márcalas arrastrando','Pon el dedo (o el ratón) sobre la primera letra y arrastra hasta la última. Si aciertas, la palabra queda subrayada en color y tachada en la lista.'],
+ ['Las tildes no aparecen','En la cuadrícula las palabras van sin tildes; la Ñ sí aparece.'],
+ ['Termina cuanto antes','Cuando encuentres todas, se guarda tu tiempo. Hay récord para cada tamaño.']]});
+const WB={'Animales':['elefante','jirafa','cocodrilo','mariposa','pingüino','canguro','tortuga','delfín','murciélago','ardilla','búho','camaleón','flamenco','leopardo','medusa','pulpo','tiburón','golondrina','erizo','gacela','lagartija','ballena','koala','zorro','lince'],
+'Comida':['paella','croqueta','tortilla','gazpacho','empanada','macarrones','albóndigas','churros','horchata','lentejas','fideuá','berenjena','aguacate','mandarina','chocolate','magdalena','calabacín','alcachofa','sandía','turrón','naranja','queso','arroz','pan'],
+'Países':['argentina','australia','dinamarca','finlandia','marruecos','noruega','portugal','tailandia','venezuela','colombia','islandia','japón','canadá','egipto','irlanda','grecia','uruguay','suecia','vietnam','croacia','perú','chile','italia','francia'],
+'Profesiones':['arquitecta','bombero','carpintero','cocinera','dentista','electricista','enfermero','fontanero','periodista','astronauta','veterinaria','panadero','socorrista','traductora','jardinero','piloto','profesora','pintor','abogada','médico'],
+'Deportes':['baloncesto','balonmano','atletismo','natación','ciclismo','escalada','esgrima','gimnasia','waterpolo','voleibol','bádminton','petanca','senderismo','triatlón','patinaje','tenis','golf','judo','remo','surf'],
+'Casa':['lavadora','frigorífico','microondas','estantería','almohada','cortina','escalera','persiana','aspiradora','tostadora','lámpara','armario','chimenea','bañera','sartén','cafetera','alfombra','ventilador','sofá','mesa'],
+'Naturaleza':['montaña','cascada','volcán','desierto','arcoíris','relámpago','glaciar','acantilado','girasol','amapola','bosque','tormenta','huracán','manantial','pradera','estrella','galaxia','eclipse','marea','río'],
+'Marketing':['segmentación','fidelización','publicidad','distribución','consumidor','patrocinio','eslogan','embalaje','franquicia','logotipo','estrategia','mercado','promoción','encuesta','rebajas','escaparate','marca','precio','cliente','producto']};
+const norm=w=>w.toUpperCase().replace(/[ÁÀÄ]/g,'A').replace(/[ÉÈË]/g,'E').replace(/[ÍÌÏ]/g,'I').replace(/[ÓÒÖ]/g,'O').replace(/[ÚÙÜ]/g,'U');
+const FILL='AAAAAAEEEEEEEIIIIOOOOOUUUSSSSRRRRNNNNLLLLDDDTTTCCCMMPPBGVYQHFZJÑX';
+const DIRS={1:[[0,1],[1,0]],2:[[0,1],[1,0],[1,1],[-1,1]],3:[[0,1],[1,0],[1,1],[-1,1],[0,-1],[-1,0],[-1,-1],[1,-1]]};
+const pref=S.store.get('sopa',{t:'todas',n:'12',d:'2'});
+const sTheme=S.seg($('sTheme'),[{v:'todas',l:'Mezcla'},...Object.keys(WB).map(k=>({v:k,l:k}))],pref.t);
+const sSize=S.seg($('sSize'),[{v:'10',l:'10×10',s:'8 palabras'},{v:'12',l:'12×12',s:'10 palabras'},{v:'15',l:'15×15',s:'14 palabras'}],pref.n);
+const sDir=S.seg($('sDir'),[{v:'1',l:'Fácil'},{v:'2',l:'Normal'},{v:'3',l:'Difícil'}],pref.d);
+const HUES=['#0d9488','#f43f5e','#3b82f6','#f59e0b','#8b5cf6','#22c55e','#ec4899','#06b6d4','#f97316','#84cc16','#6366f1','#e11d48','#14b8a6','#eab308'];
+let N,grid,words,found,t0,timer,sel=null,dirs;
+const sg=$('sg'),ov=$('ov');
+$('go').onclick=()=>{S.store.set('sopa',{t:sTheme.get(),n:sSize.get(),d:sDir.get()});$('setup').classList.add('hidden');$('play').classList.remove('hidden');newGame()};
+$('opts').onclick=()=>{clearInterval(timer);$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('again').onclick=()=>newGame();
+function newGame(){N=+sSize.get();dirs=DIRS[sDir.get()];const want={10:8,12:10,15:14}[N];const th=sTheme.get();
+ let pool=(th==='todas'?Object.values(WB).flat():WB[th]).map(w=>({show:w,w:norm(w)})).filter(o=>o.w.length<=N&&o.w.length>=3);
+ for(let attempt=0;attempt<30;attempt++){grid=Array.from({length:N},()=>Array(N).fill(''));words=[];
+  for(const o of S.shuffle(pool.slice())){if(words.length>=want)break;if(words.some(x=>x.w===o.w))continue;const p=placeWord(o.w);if(p)words.push({...o,...p})}
+  if(words.length>=want-1)break}
+ for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(!grid[r][c])grid[r][c]=FILL[Math.random()*FILL.length|0];
+ found=new Set();clearInterval(timer);t0=Date.now();timer=setInterval(()=>$('time').textContent=S.fmtTime((Date.now()-t0)/1000),500);
+ $('theme').textContent=th==='todas'?'Mezcla':th;render()}
+function placeWord(w){const L=w.length;for(let k=0;k<200;k++){const [dr,dc]=dirs[Math.random()*dirs.length|0];const r0=Math.random()*N|0,c0=Math.random()*N|0;const r1=r0+dr*(L-1),c1=c0+dc*(L-1);if(r1<0||r1>=N||c1<0||c1>=N)continue;
+  let ok=true;for(let i=0;i<L;i++){const ch=grid[r0+dr*i][c0+dc*i];if(ch&&ch!==w[i]){ok=false;break}}if(!ok)continue;for(let i=0;i<L;i++)grid[r0+dr*i][c0+dc*i]=w[i];return {r0,c0,r1,c1}}return null}
+function render(){const W=Math.min(innerWidth*.94,560)-18;sg.style.gridTemplateColumns=`repeat(${N},1fr)`;$('sw').style.setProperty('--fs',Math.max(13,Math.round(W/N*.55))+'px');
+ sg.innerHTML=grid.flat().map((ch,i)=>`<div class="sl" data-i="${i}">${ch}</div>`).join('');
+ $('wl').innerHTML=words.map((o,i)=>`<span class="${found.has(i)?'f':''}">${o.show.charAt(0).toUpperCase()+o.show.slice(1)}</span>`).join('');$('found').textContent=`${found.size}/${words.length}`;lines()}
+function cc(r,c){const w=sg.clientWidth/N;return [c*w+w/2,r*w+w/2]}
+function lines(){const w=sg.clientWidth/N;ov.setAttribute('viewBox',`0 0 ${sg.clientWidth} ${sg.clientWidth}`);let h='';
+ [...found].forEach(i=>{const o=words[i];const [x1,y1]=cc(o.r0,o.c0),[x2,y2]=cc(o.r1,o.c1);h+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${HUES[i%HUES.length]}" stroke-width="${w*.78}"/>`});
+ if(sel&&sel.end){const [x1,y1]=cc(...sel.a),[x2,y2]=cc(...sel.end);h+=`<line class="cur" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-width="${w*.78}"/>`}ov.innerHTML=h}
+function cellAt(e){const r=sg.getBoundingClientRect();const w=r.width/N;const c=Math.floor((e.clientX-r.left)/w),rr=Math.floor((e.clientY-r.top)/w);if(c<0||rr<0||c>=N||rr>=N)return null;return [rr,c]}
+sg.addEventListener('pointerdown',e=>{const p=cellAt(e);if(!p)return;sg.setPointerCapture(e.pointerId);sel={a:p,end:p};S.sound('tap');lines()});
+sg.addEventListener('pointermove',e=>{if(!sel)return;const r=sg.getBoundingClientRect(),w=r.width/N;const fx=(e.clientX-r.left)/w-.5,fy=(e.clientY-r.top)/w-.5;let dr=fy-sel.a[0],dc=fx-sel.a[1];
+ const ang=Math.atan2(dr,dc),len=Math.hypot(dr,dc);const oct=Math.round(ang/(Math.PI/4));const ux=Math.round(Math.cos(oct*Math.PI/4)),uy=Math.round(Math.sin(oct*Math.PI/4));
+ let k=Math.round(ux&&uy?len/Math.SQRT2:len);let er=sel.a[0]+uy*k,ec=sel.a[1]+ux*k;while(k>0&&(er<0||ec<0||er>=N||ec>=N)){k--;er=sel.a[0]+uy*k;ec=sel.a[1]+ux*k}
+ if(!sel.end||sel.end[0]!==er||sel.end[1]!==ec){sel.end=[er,ec];lines()}});
+const up=()=>{if(!sel)return;const {a,end}=sel;sel=null;
+ const i=words.findIndex((o,k)=>!found.has(k)&&((o.r0===a[0]&&o.c0===a[1]&&o.r1===end[0]&&o.c1===end[1])||(o.r1===a[0]&&o.c1===a[1]&&o.r0===end[0]&&o.c0===end[1])));
+ let j=i;if(j<0){const dr=Math.sign(end[0]-a[0]),dc=Math.sign(end[1]-a[1]),L=Math.max(Math.abs(end[0]-a[0]),Math.abs(end[1]-a[1]))+1;let s='';for(let k=0;k<L;k++)s+=grid[a[0]+dr*k][a[1]+dc*k];const rs=[...s].reverse().join('');
+  j=words.findIndex((o,k)=>!found.has(k)&&(o.w===s||o.w===rs)&&L>1);if(j>=0){words[j].r0=a[0];words[j].c0=a[1];words[j].r1=end[0];words[j].c1=end[1]}}
+ if(j>=0){found.add(j);S.sound('pop');S.vibrate(15);render();if(found.size===words.length)win()}else{if(a[0]!==end[0]||a[1]!==end[1])S.sound('error');lines()}};
+sg.addEventListener('pointerup',up);sg.addEventListener('pointercancel',()=>{sel=null;lines()});
+function win(){clearInterval(timer);const t=Math.round((Date.now()-t0)/1000);const r=S.record('sopa-'+N,t,'low');S.stat('sopa-de-letras','win');
+ setTimeout(()=>S.result({title:'¡Todas encontradas!',big:S.fmtTime(t),sub:r.isNew?'¡Nuevo récord en este tamaño!':'Récord: '+S.fmtTime(r.best),win:true,again:newGame,menu:()=>$('opts').click()}),500)}
+addEventListener('resize',()=>{if(grid&&!$('play').classList.contains('hidden'))render()});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Puzle del 15 · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Puzle deslizante del 15: desliza las fichas por el hueco libre hasta ordenarlas. Tableros de 3×3, 4×4 y 5×5, con números o con una foto, con contador de movimientos, cronómetro y récords.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.p15{position:relative;width:min(92vw,470px);aspect-ratio:1;background:light-dark(#334155,#0b1220);border-radius:22px;padding:0;touch-action:none;user-select:none;box-shadow:var(--shadow)}
+.tl{position:absolute;width:var(--ts);height:var(--ts);border-radius:12px;border:0;padding:0;display:grid;place-items:center;font:700 var(--fs) var(--fd);color:#fff;background:#3b82f6;cursor:pointer;transition:left .12s ease-out,top .12s ease-out,background .2s;box-shadow:inset 0 -5px 0 #0003}
+.tl.ok{background:#0d9488}
+.tl.img{box-shadow:inset 0 0 0 1px #fff6}
+.tl.img span{position:absolute;right:5px;bottom:3px;font:700 12px var(--fb);background:#000a;padding:1px 5px;border-radius:6px;opacity:0;transition:opacity .2s}
+.p15.nums .tl.img span{opacity:1}
+.full{position:absolute;inset:0;border-radius:22px;background-size:cover;background-position:center;animation:fade .6s}
+.prev{width:110px;aspect-ratio:1;border-radius:14px;background-size:cover;background-position:center;box-shadow:var(--shadow)}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Tamaño</label><div id="sSize"></div></div>
+  <div class="row"><label class="t">Fichas</label><div id="sKind"></div></div>
+  <p id="recs" style="margin:0;color:var(--muted);font-size:14px"></p>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip">Movimientos <b id="moves">0</b></span><span class="chip">Tiempo <b id="time">0:00</b></span><span class="chip">Récord <b id="best">–</b></span></div>
+  <div class="p15" id="bd" aria-label="Puzle deslizante"></div>
+  <div class="actions"><button class="btn hidden" id="peek" type="button">Ver números</button><button class="btn" id="again" type="button">Barajar de nuevo</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'puzle-15',title:'Puzle del 15',steps:[
+ ['Elige tamaño y fichas','3×3 (8 fichas), 4×4 (el clásico, 15 fichas) o 5×5 (24). Con números o con la foto de la portada del salón.'],
+ ['Desliza las fichas','Toca una ficha que esté en la misma fila o columna que el hueco y se deslizará hacia él (si hay varias en medio, se mueven todas). También puedes deslizar el dedo o usar las flechas del teclado.'],
+ ['Ordénalas','Con números: del 1 al último, de izquierda a derecha y de arriba abajo, con el hueco al final. Las fichas que ya están en su sitio se ponen verdes. Con foto: recompón la imagen.'],
+ ['¿Te pierdes con la foto?','El botón «Ver números» muestra en cada trozo de la foto qué número le corresponde.'],
+ ['Récords','Se guarda tu partida con menos movimientos para cada tamaño y tipo de ficha.']]});
+const IMG=S.ASSETS+'portada-m.jpg';
+const pref=S.store.get('p15',{n:'4',k:'num'});
+const key=()=>`puzle15-${sSize.get()}${sKind.get()==='img'?'-foto':''}`;
+const recTxt=()=>{const r=S.getRecord(key());$('recs').textContent=r!=null?`Tu récord: ${r} movimientos`:'Aún no tienes récord con estas opciones.'};
+const sSize=S.seg($('sSize'),[{v:'3',l:'3×3'},{v:'4',l:'4×4'},{v:'5',l:'5×5'}],pref.n,recTxt);
+const sKind=S.seg($('sKind'),[{v:'num',l:'Números'},{v:'img',l:'Foto de la portada'}],pref.k,recTxt);recTxt();
+let n,cells,blank,moves,t0,timer,done,K,kind;const bd=$('bd');
+$('go').onclick=()=>{S.store.set('p15',{n:sSize.get(),k:sKind.get()});$('setup').classList.add('hidden');$('play').classList.remove('hidden');newGame()};
+$('opts').onclick=()=>{clearInterval(timer);recTxt();$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('again').onclick=()=>newGame();
+$('peek').onclick=()=>{bd.classList.toggle('nums');$('peek').textContent=bd.classList.contains('nums')?'Ocultar números':'Ver números'};
+const G=()=>n===3?2.4:n===4?2:1.6,TS=()=>(100-(n+1)*G())/n,pos=k=>G()+k*(TS()+G())+'%';
+function newGame(){n=+sSize.get();kind=sKind.get();K=key();clearInterval(timer);moves=0;done=false;t0=0;
+ cells=[...Array(n*n).keys()].map(i=>(i+1)%(n*n));blank=n*n-1;let prev=-1;
+ for(let k=0;k<n*n*n*12;k++){const nb=adj(blank).filter(j=>j!==prev);const j=nb[Math.random()*nb.length|0];prev=blank;cells[blank]=cells[j];cells[j]=0;blank=j}
+ if(solved()){newGame();return}
+ bd.innerHTML='';bd.classList.remove('nums');bd.style.setProperty('--ts',TS()+'%');bd.style.setProperty('--fs',Math.round(bd.clientWidth/n*.38)+'px');bd.style.setProperty('--bs',bd.clientWidth+'px');
+ $('peek').classList.toggle('hidden',kind!=='img');$('peek').textContent='Ver números';
+ for(let i=0;i<n*n;i++){const v=cells[i];if(!v)continue;const b=document.createElement('button');b.type='button';b.className='tl'+(kind==='img'?' img':'');b.dataset.v=v;
+  if(kind==='img'){const r=(v-1)/n|0,c=(v-1)%n;b.style.backgroundImage=`url("${IMG}")`;b.innerHTML=`<span>${v}</span>`}else b.textContent=v;
+  b.onclick=()=>tap(cells.indexOf(v));bd.appendChild(b)}
+ place();imgFit();$('moves').textContent=0;$('time').textContent='0:00';const r=S.getRecord(K);$('best').textContent=r??'–'}
+function imgFit(){if(kind!=='img')return;const W=bd.clientWidth,iw=W*1672/941,ox=(iw-W)/2;bd.querySelectorAll('.tl').forEach(b=>{const v=+b.dataset.v,r=(v-1)/n|0,c=(v-1)%n;b.style.backgroundSize=`${iw}px ${W}px`;b.style.backgroundPosition=`${-(ox+W*(G()+c*(TS()+G()))/100)}px ${-(W*(G()+r*(TS()+G()))/100)}px`})}
+function adj(i){const r=i/n|0,c=i%n,a=[];if(r>0)a.push(i-n);if(r<n-1)a.push(i+n);if(c>0)a.push(i-1);if(c<n-1)a.push(i+1);return a}
+function place(){bd.querySelectorAll('.tl').forEach(b=>{const v=+b.dataset.v,i=cells.indexOf(v);b.style.left=pos(i%n);b.style.top=pos(i/n|0);b.classList.toggle('ok',kind==='num'&&i===v-1);b.setAttribute('aria-label','Ficha '+v)})}
+function solved(){for(let i=0;i<n*n-1;i++)if(cells[i]!==i+1)return false;return true}
+function tap(i){if(done)return;const r=i/n|0,c=i%n,br=blank/n|0,bc=blank%n;if(r!==br&&c!==bc)return;
+ const step=r===br?(c<bc?-1:1):(r<br?-n:n);let k=0;while(blank!==i){const j=blank+step;cells[blank]=cells[j];cells[j]=0;blank=j;k++}
+ if(!k)return;if(!t0){t0=Date.now();timer=setInterval(()=>$('time').textContent=S.fmtTime((Date.now()-t0)/1000),500)}
+ moves+=k;$('moves').textContent=moves;S.sound('move');place();if(solved())win()}
+function win(){done=true;clearInterval(timer);const t=(Date.now()-t0)/1000;const rec=S.record(K,moves,'low');S.stat('puzle-15','win');
+ if(kind==='img')setTimeout(()=>{const f=document.createElement('div');f.className='full';f.style.backgroundImage=`url("${IMG}")`;f.style.backgroundSize='cover';bd.appendChild(f)},250);
+ setTimeout(()=>S.result({title:'¡Conseguido!',big:moves+' movimientos',sub:`Tiempo: ${S.fmtTime(t)} · `+(rec.isNew?'¡nuevo récord!':'récord: '+rec.best+' movimientos'),win:true,again:newGame,menu:()=>$('opts').click()}),kind==='img'?1100:500)}
+function dir(d){if(done)return;const br=blank/n|0,bc=blank%n;let j=-1;
+ if(d==='left'&&bc<n-1)j=blank+1;else if(d==='right'&&bc>0)j=blank-1;else if(d==='up'&&br<n-1)j=blank+n;else if(d==='down'&&br>0)j=blank-n;if(j>=0)tap(j)}
+document.addEventListener('keydown',e=>{if($('play').classList.contains('hidden')||document.querySelector('.modal'))return;const d={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'}[e.key];if(d){e.preventDefault();dir(d)}});
+S.swipe(bd,dir);
+addEventListener('resize',()=>{if(n){bd.style.setProperty('--fs',Math.round(bd.clientWidth/n*.38)+'px');bd.style.setProperty('--bs',bd.clientWidth+'px');imgFit()}});
+}
+</script>
+</body>
+</html>

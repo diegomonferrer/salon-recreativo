@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hundir la flota · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Hundir la flota con la flota española clásica de 10 barcos: coloca tus barcos y dispara a las coordenadas del rival hasta hundirlos todos. Modo clásico y modo ráfaga, contra la máquina en tres niveles o a dos jugadores pasándose el dispositivo.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.boards{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;width:min(96vw,1000px);align-items:start}
+@media(max-width:760px){.boards{grid-template-columns:1fr}.boards .mine .gr{max-width:300px}}
+.bw{display:grid;gap:6px;justify-items:center}
+.bw h3{font-size:18px}
+.gr{width:100%;max-width:440px;display:grid;grid-template-columns:22px repeat(10,1fr);grid-template-rows:22px;gap:2px;user-select:none}
+.lb{display:grid;place-items:center;font:700 11px var(--fb);color:var(--muted)}
+.cl{aspect-ratio:1;border:0;padding:0;border-radius:4px;background:light-dark(#bfdbfe,#1e3a5f);display:grid;place-items:center;cursor:default;position:relative}
+.target .cl.can{cursor:pointer}
+.target .cl.can:hover{background:light-dark(#93c5fd,#2b5788)}
+.cl.ship{background:light-dark(#64748b,#94a3b8)}
+.cl.prev{background:#2dd4bf}.cl.bad{background:#fb7185}
+.cl.miss::after{content:"";width:28%;height:28%;border-radius:50%;background:light-dark(#1e40af,#93c5fd);opacity:.6}
+.cl.hit{background:#f97316}
+.cl.hit::after,.cl.sunk::after{content:"";position:absolute;inset:20%;background:linear-gradient(45deg,transparent 42%,#fff 42% 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,#fff 42% 58%,transparent 58%)}
+.cl.sunk{background:#be123c}
+.cl.fresh{animation:pp .35s}
+@keyframes pp{50%{transform:scale(1.3)}}
+.fleet{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.fleet button{display:flex;gap:2px;align-items:center;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);cursor:pointer}
+.fleet button i{width:12px;height:12px;border-radius:3px;background:#64748b}
+.fleet button.on{outline:3px solid var(--teal)}
+.fleet button.done{opacity:.35}
+.fleet button.dead i{background:#be123c}
+.cover{position:fixed;inset:0;z-index:70;background:#0b1220;color:#fff;display:grid;place-items:center;text-align:center;padding:20px}
+.cover b{display:block;font:700 34px var(--fd);margin-bottom:10px}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Modo</label><div id="sMode"></div></div>
+  <div class="row"><label class="t">Rival</label><div id="sRival"></div></div>
+  <div class="row" id="rowLvl"><label class="t">Nivel de la máquina</label><div id="sLvl"></div></div>
+  <button class="btn primary big" id="go" type="button">Colocar mi flota</button>
+ </section>
+ <section id="place" class="hidden" style="display:contents">
+  <div class="status" id="pTitle"></div>
+  <p style="margin:0;color:var(--muted);text-align:center;max-width:520px">Elige un barco de la lista y toca dónde ponerlo. «Girar» cambia entre horizontal y vertical. Toca un barco ya colocado para quitarlo. Los barcos no se pueden tocar entre sí.</p>
+  <div class="fleet" id="fleetSel"></div>
+  <div class="bw"><div class="gr" id="pg"></div></div>
+  <div class="actions"><button class="btn" id="rot" type="button">Girar: horizontal</button><button class="btn" id="rnd" type="button">Colocar al azar</button><button class="btn" id="clr" type="button">Vaciar</button><button class="btn primary" id="ready" type="button" disabled>¡A jugar!</button></div>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="boards">
+   <div class="bw target"><h3 id="tTitle">Flota rival</h3><div class="gr" id="tg"></div><div class="fleet" id="tFleet"></div></div>
+   <div class="bw mine"><h3 id="mTitle">Tu flota</h3><div class="gr" id="mg"></div><div class="fleet" id="mFleet"></div></div>
+  </div>
+  <div class="actions"><button class="btn" id="opts" type="button">Abandonar y cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/online.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'hundir-la-flota',title:'Hundir la flota',steps:[
+ ['La flota','Cada jugador tiene 10 barcos en un mar de 10×10: 1 de 4 casillas, 2 de 3, 3 de 2 y 4 de 1. Los barcos no pueden tocarse, ni siquiera en diagonal.'],
+ ['Coloca tu flota','Elige un barco, decide si va en horizontal o vertical («Girar») y toca la casilla donde empieza. O pulsa «Colocar al azar». Cuando estén todos, «¡A jugar!».'],
+ ['Dispara','Toca una casilla del mar rival. Agua: punto azul. Tocado: casilla naranja. Hundido: el barco entero se pone rojo y se marca el agua de alrededor (ahí ya no puede haber nada).'],
+ ['Modos','Clásico: si aciertas, vuelves a disparar; si fallas, pasa el turno. Ráfaga: en cada turno disparas tantas veces como barcos te queden a flote.'],
+ ['A dos jugadores','Cada uno coloca su flota sin que mire el otro. Entre turno y turno aparece una pantalla para pasaros el dispositivo.'],
+ ['Gana','quien hunde antes toda la flota rival.']]});
+const FLEET=[4,3,3,2,2,2,1,1,1,1];const L='ABCDEFGHIJ';
+const pref=S.store.get('hlf',{m:'clasico',r:'cpu',l:'2'});
+const sMode=S.seg($('sMode'),[{v:'clasico',l:'Clásico'},{v:'rafaga',l:'Ráfaga'}],pref.m);
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);
+const sRival=S.seg($('sRival'),[{v:'cpu',l:'Contra la máquina'},{v:'2p',l:'2 jugadores'},{v:'online',l:'En línea'}],pref.r,v=>$('rowLvl').classList.toggle('hidden',v!=='cpu'));$('rowLvl').classList.toggle('hidden',pref.r!=='cpu');
+let cfg,P,placing,selShip,horiz=true,cur,shotsLeft,busy=false,over=false;
+const vs=()=>cfg.r==='cpu',on=()=>cfg&&cfg.r==='online';let MY=0,Q=[],ready=[false,false];
+const OL={game:'hundir-la-flota',min:2,max:2,onStart:info=>{cfg={m:info.opts.m||'clasico',r:'online',l:2};MY=info.seat;Online.onState(onMsg);if(info.host)Online.send({t:'new',m:cfg.m});newOnline()}};
+function newOnline(){P=[newPlayer(),newPlayer()];over=false;busy=false;ready=[false,false];Q=[];$('setup').classList.add('hidden');startPlace(MY)}
+const opName=()=>Online.nameOf(1-MY);
+const packF=sh=>sh.map(x=>({len:x.len,cells:x.cells})),unpackF=a=>a.map(x=>({len:x.len,cells:x.cells,hits:new Set()}));
+function onMsg(m){if(m.t==='new'){document.querySelectorAll('.modal,.cover').forEach(e=>e.remove());cfg.m=m.m||cfg.m;newOnline();return}
+ if(m.t==='fleet'){P[m.seat].ships=unpackF(m.ships);ready[m.seat]=true;if(ready[MY])maybeStart();return}
+ if(m.t==='shot'){Q.push(m.i);pumpS()}}
+function pumpS(){if(busy||!Q.length||cur===MY||over)return;shoot(1-MY,Q.shift())}
+function maybeStart(){if(ready[0]&&ready[1]){$('place').classList.add('hidden');startGame()}else{$('place').classList.add('hidden');$('play').classList.remove('hidden');$('status').textContent='Esperando a que '+opName()+' coloque su flota…';$('tg').innerHTML='';$('mg').innerHTML=''}}
+Online.autoJoin(OL);
+const nb8=i=>{const r=i/10|0,c=i%10,a=[];for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){const rr=r+dr,cc=c+dc;if((dr||dc)&&rr>=0&&rr<10&&cc>=0&&cc<10)a.push(rr*10+cc)}return a};
+function cellsFor(start,len,h){const r=start/10|0,c=start%10;if(h?c+len>10:r+len>10)return null;return Array.from({length:len},(_,k)=>h?start+k:start+k*10)}
+function fits(ships,cells,skip){const occ=new Set();ships.forEach((s,i)=>{if(i!==skip&&s)s.cells.forEach(c=>{occ.add(c);nb8(c).forEach(n=>occ.add(n))})});return cells.every(c=>!occ.has(c))}
+function randomFleet(){for(let t=0;t<200;t++){const ships=[];let ok=true;for(const len of FLEET){let placed=false;for(let k=0;k<300&&!placed;k++){const h=Math.random()<.5,cells=cellsFor(Math.random()*100|0,len,h);if(cells&&fits(ships,cells)){ships.push({len,cells,hits:new Set()});placed=true}}if(!placed){ok=false;break}}if(ok)return ships}}
+const newPlayer=()=>({ships:FLEET.map(()=>null),shots:new Map()});
+$('go').onclick=()=>{cfg={m:sMode.get(),r:sRival.get(),l:+sLvl.get()};S.store.set('hlf',{m:cfg.m,r:cfg.r,l:String(cfg.l)});if(on()){Online.open({...OL,opts:{m:cfg.m}});return}P=[newPlayer(),newPlayer()];over=false;
+ if(vs())P[1].ships=randomFleet();$('setup').classList.add('hidden');startPlace(0)};
+$('opts').onclick=()=>{busy=false;over=true;if(on())Online.leave();$('play').classList.add('hidden');$('place').classList.add('hidden');$('setup').classList.remove('hidden')};
+function cover(t,p,cb){const c=document.createElement('div');c.className='cover';c.innerHTML=`<div><b>${t}</b><p>${p}</p><button class="btn primary big" type="button">Estoy listo</button></div>`;document.body.appendChild(c);c.querySelector('button').onclick=()=>{c.remove();cb()}}
+function startPlace(i){placing=i;selShip=0;$('place').classList.remove('hidden');$('play').classList.add('hidden');$('pTitle').textContent=vs()||on()?'Coloca tu flota':`Jugador ${i+1}: coloca tu flota`;
+ if(!vs()&&!on()&&i===1){$('place').classList.add('hidden');cover('Turno del jugador 2','Jugador 1: no mires. Pásale el dispositivo.',()=>{$('place').classList.remove('hidden');drawPlace()})}else drawPlace()}
+function gridHTML(id){return `<span></span>${[...Array(10).keys()].map(c=>`<span class="lb">${c+1}</span>`).join('')}${[...Array(10).keys()].map(r=>`<span class="lb">${L[r]}</span>${[...Array(10).keys()].map(c=>`<button type="button" class="cl" data-i="${r*10+c}" aria-label="${L[r]}${c+1}"></button>`).join('')}`).join('')}`}
+function drawPlace(){const pl=P[placing];$('pg').innerHTML=gridHTML();const occ=new Map();pl.ships.forEach((s,k)=>s&&s.cells.forEach(c=>occ.set(c,k)));
+ $('pg').querySelectorAll('.cl').forEach(b=>{const i=+b.dataset.i;if(occ.has(i))b.classList.add('ship');b.style.cursor='pointer';
+  b.onmouseenter=()=>preview(i);b.onclick=()=>{if(occ.has(i)){pl.ships[occ.get(i)]=null;selShip=occ.get(i);S.sound('flip');drawPlace();return}if(selShip<0)return;const cells=cellsFor(i,FLEET[selShip],horiz);if(!cells||!fits(pl.ships,cells,selShip)){S.sound('error');S.toast('Ahí no cabe o toca otro barco');return}
+   pl.ships[selShip]={len:FLEET[selShip],cells,hits:new Set()};S.sound('drop');selShip=pl.ships.findIndex(s=>!s);drawPlace()}});
+ $('fleetSel').innerHTML=FLEET.map((len,k)=>`<button type="button" data-k="${k}" class="${pl.ships[k]?'done':''}${k===selShip?' on':''}" aria-label="Barco de ${len}">${'<i></i>'.repeat(len)}</button>`).join('');
+ $('fleetSel').querySelectorAll('button').forEach(b=>b.onclick=()=>{const k=+b.dataset.k;if(pl.ships[k])pl.ships[k]=null;selShip=k;S.sound('tap');drawPlace()});
+ $('ready').disabled=pl.ships.some(s=>!s);$('rot').textContent='Girar: '+(horiz?'horizontal':'vertical')}
+function preview(i){$('pg').querySelectorAll('.prev,.bad').forEach(e=>e.classList.remove('prev','bad'));if(selShip<0)return;const cells=cellsFor(i,FLEET[selShip],horiz);if(!cells)return;const ok=fits(P[placing].ships,cells,selShip);cells.forEach(c=>{const e=$('pg').querySelector(`[data-i="${c}"]`);if(e&&!e.classList.contains('ship'))e.classList.add(ok?'prev':'bad')})}
+$('rot').onclick=()=>{horiz=!horiz;S.sound('tap');drawPlace()};
+$('rnd').onclick=()=>{P[placing].ships=randomFleet();selShip=-1;S.sound('pop');drawPlace()};
+$('clr').onclick=()=>{P[placing].ships=FLEET.map(()=>null);selShip=0;drawPlace()};
+$('ready').onclick=()=>{if(P[placing].ships.some(s=>!s))return;if(on()){ready[MY]=true;Online.send({t:'fleet',seat:MY,ships:packF(P[MY].ships)});maybeStart();return}if(!vs()&&placing===0){startPlace(1);return}$('place').classList.add('hidden');startGame()};
+function startGame(){cur=0;$('play').classList.remove('hidden');if(on()){S.toast(cur===MY?'¡Empiezas tú!':'Empieza '+opName(),1500);beginTurn();return}if(!vs()){$('play').classList.add('hidden');cover('Empieza el jugador 1','Pásale el dispositivo al jugador 1.',()=>{$('play').classList.remove('hidden');beginTurn()})}else beginTurn()}
+const afloat=p=>P[p].ships.filter(s=>s.hits.size<s.len).length;
+function beginTurn(){shotsLeft=cfg.m==='rafaga'?afloat(cur):1;render();if(on())setTimeout(pumpS,50);if(vs()&&cur===1){busy=true;setTimeout(aiShoot,700)}}
+function status(){const who=vs()?(cur===0?'Te toca':'Dispara la máquina'):on()?(cur===MY?'Te toca':'Dispara '+opName()):`Dispara el jugador ${cur+1}`;$('status').textContent=who+(cfg.m==='rafaga'?` · disparos: ${shotsLeft}`:'')}
+function render(){const me=vs()?0:on()?MY:cur,op=1-me;$('tTitle').textContent=vs()?'Flota de la máquina':on()?'Flota de '+opName():`Flota del jugador ${op+1}`;$('mTitle').textContent=vs()||on()?'Tu flota':`Tu flota (jugador ${me+1})`;
+ $('tg').innerHTML=gridHTML();$('mg').innerHTML=gridHTML();
+ const paint=(g,owner,showShips)=>{const shots=P[1-owner].shots;const sh=new Map();P[owner].ships.forEach(s=>s.cells.forEach(c=>sh.set(c,s)));
+  g.querySelectorAll('.cl').forEach(b=>{const i=+b.dataset.i,s=sh.get(i),r=shots.get(i);if(showShips&&s)b.classList.add('ship');if(r==='miss')b.classList.add('miss');if(r==='hit')b.classList.add(s&&s.hits.size===s.len?'sunk':'hit');if(r&&r.fresh)b.classList.add('fresh')})};
+ paint($('tg'),op,false);paint($('mg'),me,true);
+ const yours=!over&&!busy&&(on()?cur===MY:(!vs()||cur===0));$('tg').querySelectorAll('.cl').forEach(b=>{const i=+b.dataset.i;if(yours&&!P[me].shots.has(i)){b.classList.add('can');b.onclick=()=>{if(on())Online.send({t:'shot',i});shoot(me,i)}}});
+ const fl=(p)=>P[p].ships.map(s=>`<button type="button" tabindex="-1" class="${s.hits.size===s.len?'dead':''}">${'<i></i>'.repeat(s.len)}</button>`).join('');$('tFleet').innerHTML=fl(op);$('mFleet').innerHTML=fl(me);status()}
+function shoot(p,i){if(over)return;const op=1-p,sh=P[p].shots;if(sh.has(i))return;const s=P[op].ships.find(x=>x.cells.includes(i));
+ for(const v of sh.values())if(typeof v==='object')delete v.fresh;
+ if(s){s.hits.add(i);sh.set(i,'hit');if(s.hits.size===s.len){S.sound('boom');S.vibrate([40,30,80]);s.cells.forEach(c=>nb8(c).forEach(n=>{if(!sh.has(n)&&!s.cells.includes(n))sh.set(n,'miss')}));S.toast('¡Hundido!',1100)}else{S.sound('pop');S.vibrate(20);S.toast('¡Tocado!',800)}}
+ else{sh.set(i,'miss');S.sound('drop')}
+ if(P[op].ships.every(x=>x.hits.size===x.len)){render();return finish(p)}
+ shotsLeft--;const again=cfg.m==='clasico'?!!s:shotsLeft>0;
+ if(again){if(cfg.m==='clasico')shotsLeft=1;render();if(vs()&&p===1)setTimeout(aiShoot,650);if(on())setTimeout(pumpS,350);return}
+ busy=true;render();setTimeout(()=>{busy=false;cur=1-cur;if(on()){beginTurn();return}if(!vs()){$('play').classList.add('hidden');cover(`Turno del jugador ${cur+1}`,'Pásale el dispositivo.',()=>{$('play').classList.remove('hidden');beginTurn()})}else beginTurn()},900)}
+function aiShoot(){if(over)return;busy=false;const sh=P[1].shots,ships=P[0].ships;const free=[...Array(100).keys()].filter(i=>!sh.has(i));let pick;
+ const openHits=[...sh.entries()].filter(([i,v])=>v==='hit'&&ships.some(s=>s.cells.includes(i)&&s.hits.size<s.len)).map(([i])=>i);
+ if(cfg.l===1){pick=Math.random()<.4&&openHits.length?targetOf(openHits,sh):free[Math.random()*free.length|0]}
+ else if(cfg.l===2){pick=openHits.length?targetOf(openHits,sh):(free.filter(i=>((i/10|0)+i%10)%2===0).concat(free))[0];if(!openHits.length){const par=free.filter(i=>((i/10|0)+i%10)%2===0);pick=(par.length?par:free)[Math.random()*(par.length||free.length)|0]}}
+ else pick=density(sh,ships,openHits);
+ if(pick==null)pick=free[0];busy=true;render();setTimeout(()=>{busy=false;shoot(1,pick)},350)}
+function targetOf(hits,sh){const ok=i=>i>=0&&i<100&&!sh.has(i);if(hits.length>=2){const hz=hits.every(h=>(h/10|0)===(hits[0]/10|0));const sorted=hits.slice().sort((a,b)=>a-b);const st=hz?1:10;const c=[sorted[0]-st,sorted[sorted.length-1]+st].filter(i=>ok(i)&&(!hz||(i/10|0)===(hits[0]/10|0)));if(c.length)return c[Math.random()*c.length|0]}
+ const c=[];for(const h of hits)for(const d of [-1,1,-10,10]){const n=h+d;if(Math.abs(d)===1&&(n/10|0)!==(h/10|0))continue;if(ok(n))c.push(n)}return c.length?c[Math.random()*c.length|0]:null}
+function density(sh,ships,hits){const rem=ships.filter(s=>s.hits.size<s.len).map(s=>s.len);const score=new Array(100).fill(0);
+ for(const len of rem)for(let st=0;st<100;st++)for(const h of [true,false]){if(len===1&&!h)continue;const cells=cellsFor(st,len,h);if(!cells)continue;if(cells.some(c=>sh.get(c)==='miss'))continue;
+  if(cells.some(c=>sh.get(c)==='hit'&&!hits.includes(c)))continue;const cov=cells.filter(c=>hits.includes(c)).length;if(hits.length&&!cov)continue;cells.forEach(c=>{if(!sh.has(c))score[c]+=1+cov*20})}
+ let best=-1,bi=null;for(let i=0;i<100;i++)if(!sh.has(i)&&score[i]+Math.random()*.5>best){best=score[i];bi=i}return bi}
+function finish(p){over=true;render();const mine=on()?MY:0,me=vs()||on();const res=me?(p===mine?'win':'loss'):'win';if(me)S.stat('hundir-la-flota',res);
+ const shots=[...P[p].shots.values()].length;const t=vs()?(p===0?'¡Has hundido su flota!':'La máquina ha hundido tu flota'):on()?(p===MY?'¡Has hundido su flota!':opName()+' ha hundido tu flota'):`¡Gana el jugador ${p+1}!`;$('status').textContent=t;
+ setTimeout(()=>S.result({title:t,big:me?(p===mine?'Victoria':'Derrota'):'Victoria',sub:`Casillas descubiertas por el ganador: ${shots}`,win:res==='win',lose:res==='loss',again:()=>{if(on()){Online.send({t:'new',m:cfg.m});newOnline()}else $('go').click()},menu:()=>$('opts').click()}),800)}
+}
+</script>
+</body>
+</html>

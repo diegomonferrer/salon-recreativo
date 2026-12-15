@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Puntos y cajas · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Puntos y cajas: une puntos con líneas, cierra cajas y repite turno. Tableros de 3×3, 4×4 y 5×5, contra la máquina en tres niveles o a dos jugadores.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.pb{width:min(94vw,560px);background:var(--surface);border-radius:var(--r2);border:1px solid var(--line);box-shadow:var(--shadow);touch-action:manipulation}
+.pb svg{display:block;width:100%;height:auto}
+.dt{fill:var(--ink)}
+.ln{stroke-width:9;stroke-linecap:round}
+.ln.X{stroke:var(--p1)}.ln.O{stroke:var(--p2)}
+.ln.last{animation:lnin .25s}
+@keyframes lnin{from{stroke-width:2;opacity:.2}}
+.hit{stroke:transparent;stroke-width:34;stroke-linecap:round;cursor:pointer}
+.hit:hover+.pv,.hit:focus+.pv{opacity:.5}
+.pv{stroke:var(--muted);stroke-width:9;stroke-linecap:round;opacity:0;pointer-events:none;stroke-dasharray:2 14}
+.bx{animation:boxin .3s}
+@keyframes boxin{from{opacity:0;transform:scale(.6)}}
+.bx.X{fill:var(--p1)}.bx.O{fill:var(--p2)}
+.bxt{font:700 34px var(--fd);fill:#fff;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Tamaño del tablero</label><div id="sSize"></div></div>
+  <div class="row"><label class="t">Rival</label><div id="sRival"></div></div>
+  <div class="row" id="rowLvl"><label class="t">Nivel de la máquina</label><div id="sLvl"></div></div>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip" id="c1"><span class="dot" style="background:var(--p1)"></span><span id="n1">Tú</span> <b id="s1">0</b></span><span class="chip" id="c2"><span class="dot" style="background:var(--p2)"></span><span id="n2">Máquina</span> <b id="s2">0</b></span></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="pb" id="pb"></div>
+  <div class="actions"><button class="btn" id="again" type="button">Nueva partida</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/online.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'puntos-y-cajas',title:'Puntos y cajas',steps:[
+ ['Elige tablero y rival','3×3 es rápido; 5×5, largo y estratégico. Contra la máquina o a dos jugadores en el mismo dispositivo.'],
+ ['Traza una línea','En tu turno toca el hueco entre dos puntos vecinos (en horizontal o vertical) para unirlos. Al pasar el ratón se ve una vista previa.'],
+ ['Cierra cajas','Si tu línea cierra el cuarto lado de una caja, la caja es tuya, se pinta de tu color y vuelves a jugar.'],
+ ['Cuidado con el tercer lado','Si dibujas el tercer lado de una caja, se la regalas al rival. Al final del juego siempre hay que regalar alguna: intenta que sean las menos posibles.'],
+ ['Gana quien tenga más cajas','La partida termina cuando están todas las líneas.']]});
+
+const pref=S.store.get('pyc',{n:'4',r:'cpu',l:'2'});
+const sSize=S.seg($('sSize'),[{v:'3',l:'3×3',s:'9 cajas'},{v:'4',l:'4×4',s:'16 cajas'},{v:'5',l:'5×5',s:'25 cajas'}],pref.n);
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);
+const sRival=S.seg($('sRival'),[{v:'cpu',l:'Contra la máquina'},{v:'2p',l:'2 jugadores'},{v:'online',l:'En línea'}],pref.r,v=>$('rowLvl').classList.toggle('hidden',v!=='cpu'));
+$('rowLvl').classList.toggle('hidden',pref.r!=='cpu');
+let cfg,N,NH,NL,BOX,LB,st,games,busy,over,last=-1;let human='X';
+const vs=()=>cfg.r==='cpu',oth=p=>p==='X'?'O':'X';
+const on=()=>cfg&&cfg.r==='online';
+const name=p=>vs()?(p===human?'Tú':'Máquina'):on()?(p===human?'Tú':Online.nameOf(p==='X'?0:1)):(p==='X'?'Jugador 1':'Jugador 2');
+const OL={game:'puntos-y-cajas',min:2,max:2,onStart:info=>{cfg={n:+(info.opts.n||4),r:'online',l:2};games=0;human=info.seat===0?'X':'O';
+ $('n1').textContent=human==='X'?'Tú':Online.nameOf(0);$('n2').textContent=human==='O'?'Tú':Online.nameOf(1);$('setup').classList.add('hidden');$('play').classList.remove('hidden');build();
+ Online.onState(s=>{st=s.st;games=s.games;last=s.last??-1;over=false;busy=false;document.querySelectorAll('.modal').forEach(m=>m.remove());if(s.last!=null)S.sound('tap');render();turn()});
+ if(info.host)newGame();else $('status').textContent='Esperando a que empiece la partida…'}};
+Online.autoJoin(OL);
+
+$('go').onclick=()=>{cfg={n:+sSize.get(),r:sRival.get(),l:+sLvl.get()};S.store.set('pyc',{n:String(cfg.n),r:cfg.r,l:String(cfg.l)});games=0;human='X';if(on()){Online.open({...OL,opts:{n:cfg.n}});return}
+ $('n1').textContent=vs()?'Tú':'Jugador 1';$('n2').textContent=vs()?'Máquina':'Jugador 2';$('setup').classList.add('hidden');$('play').classList.remove('hidden');build();newGame()};
+$('opts').onclick=()=>{if(on())Online.leave();$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('again').onclick=()=>{if(!busy)newGame()};
+
+/* geometría: líneas horizontales h(r,c) r∈0..N, c∈0..N-1 ; verticales v(r,c) r∈0..N-1, c∈0..N */
+const h=(r,c)=>r*N+c,v=(r,c)=>NH+r*(N+1)+c;
+function build(){N=cfg.n;NH=(N+1)*N;NL=NH+N*(N+1);BOX=[];LB=Array.from({length:NL},()=>[]);
+ for(let r=0;r<N;r++)for(let c=0;c<N;c++){const b=r*N+c,s=[h(r,c),h(r+1,c),v(r,c),v(r,c+1)];BOX.push(s);s.forEach(l=>LB[l].push(b))}}
+const sides=(s,b)=>{let k=0;for(const l of BOX[b])if(s.L[l])k++;return k};
+function play(s,l){s.L[l]=s.t;let got=0;for(const b of LB[l])if(sides(s,b)===4){s.B[b]=s.t;s.sc[s.t]++;got++}if(!got)s.t=oth(s.t);return got}
+const clone=s=>({L:s.L.slice(),B:s.B.slice(),t:s.t,sc:{...s.sc}});
+const free=s=>{const a=[];for(let l=0;l<NL;l++)if(!s.L[l])a.push(l);return a};
+const caps=s=>free(s).filter(l=>LB[l].some(b=>sides(s,b)===3));
+const safe=s=>free(s).filter(l=>LB[l].every(b=>sides(s,b)<2));
+function giveaway(s,l){const n=clone(s);const me=n.t;play(n,l);let k=0,g=0;while(g++<200){const c=caps(n);if(!c.length)break;play(n,c[0]);k++}return n.sc[oth(me)]-s.sc[oth(me)]}
+function ai(){const C=caps(st),F=free(st),R=a=>a[Math.random()*a.length|0];
+ if(cfg.l===1){if(C.length&&Math.random()<.7)return R(C);const sf=safe(st);if(sf.length&&Math.random()<.6)return R(sf);return R(F)}
+ const sf=safe(st);
+ if(C.length){
+  if(cfg.l===3&&C.length===1){const s=C[0];const A=LB[s].find(b=>sides(st,b)===3);const Bx=LB[s].find(b=>b!==A&&!st.B[b]&&sides(st,b)===2);
+   if(Bx!=null&&!sf.length){const t=BOX[Bx].find(l=>!st.L[l]&&l!==s);const others=st.B.filter((o,i)=>!o&&i!==A&&i!==Bx).length;
+    if(t!=null&&others>=3&&LB[t].every(b=>b===Bx||sides(st,b)<3)&&caps(st).length===1)return t}}
+  return R(C)}
+ if(sf.length)return R(sf);
+ let best=1e9,bm=[];for(const l of F){const g=giveaway(st,l);if(g<best){best=g;bm=[l]}else if(g===best)bm.push(l)}return R(bm)}
+
+function newGame(){over=false;busy=false;last=-1;st={L:Array(NL).fill(0),B:Array(N*N).fill(0),t:games%2===0?'X':'O',sc:{X:0,O:0}};games++;render();turn();if(on())Online.send({st,games})}
+function turn(){upd();if(st.B.every(Boolean))return finish();
+ if(vs()&&st.t!==human){busy=true;render();$('status').textContent='Juega la máquina…';setTimeout(()=>{const l=ai();busy=false;move(l)},cfg.l===1?450:520)}}
+function move(l){if(over||st.L[l])return;const got=play(st,l);last=l;if(got){S.sound('pop');S.vibrate(15)}else S.sound('tap');render();if(on())Online.send({st,games,last:l});turn()}
+function upd(){$('c1').classList.toggle('on',!over&&st.t==='X');$('c2').classList.toggle('on',!over&&st.t==='O');$('s1').textContent=st.sc.X;$('s2').textContent=st.sc.O;
+ if(!over&&!(vs()&&st.t!==human))$('status').textContent=vs()||on()&&st.t===human?'Te toca':'Turno de '+name(st.t)}
+function finish(){over=true;upd();const a=st.sc.X,b=st.sc.O,w=a===b?'D':a>b?'X':'O';const me=vs()||on();const res=w==='D'?'draw':me?(w===human?'win':'loss'):'win';if(me)S.stat('puntos-y-cajas',res);
+ const t=w==='D'?'Empate':me?(w===human?'¡Has ganado!':(vs()?'Gana la máquina':'Gana '+name(w))):'¡Gana '+name(w)+'!';$('status').textContent=t;
+ setTimeout(()=>S.result({title:t,big:`${a} – ${b}`,sub:'cajas',win:res==='win',lose:res==='loss',again:newGame,menu:()=>$('opts').click()}),700)}
+
+function render(){const G=100,M=34,Z=N*G+2*M,can=!over&&!(vs()&&st.t!==human)&&!(on()&&st.t!==human);
+ const P=(r,c)=>[M+c*G,M+r*G];const seg=l=>{if(l<NH){const r=l/N|0,c=l%N;return [...P(r,c),...P(r,c+1)]}const k=l-NH,r=k/(N+1)|0,c=k%(N+1);return [...P(r,c),...P(r+1,c)]};
+ let s=`<svg viewBox="0 0 ${Z} ${Z}" role="img" aria-label="Tablero de puntos y cajas">`;
+ st.B.forEach((o,b)=>{if(!o)return;const r=b/N|0,c=b%N,[x,y]=P(r,c);s+=`<g class="bx ${o}" style="transform-origin:${x+G/2}px ${y+G/2}px"><rect x="${x+8}" y="${y+8}" width="${G-16}" height="${G-16}" rx="12" opacity=".85"/><text class="bxt" x="${x+G/2}" y="${y+G/2}">${vs()?(o===human?'T':'M'):(o==='X'?'1':'2')}</text></g>`});
+ for(let l=0;l<NL;l++){const [a,b,c,d]=seg(l);if(st.L[l])s+=`<line class="ln ${st.L[l]}${l===last?' last':''}" x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`;
+  else if(can)s+=`<line class="hit" data-l="${l}" tabindex="0" role="button" aria-label="Línea" x1="${a+14*(c>a)}" y1="${b+14*(d>b)}" x2="${c-14*(c>a)}" y2="${d-14*(d>b)}"/><line class="pv" x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`}
+ for(let r=0;r<=N;r++)for(let c=0;c<=N;c++){const [x,y]=P(r,c);s+=`<circle class="dt" cx="${x}" cy="${y}" r="8"/>`}
+ $('pb').innerHTML=s+'</svg>';
+ $('pb').querySelectorAll('.hit').forEach(e=>{e.addEventListener('click',()=>move(+e.dataset.l));e.addEventListener('keydown',k=>{if(k.key==='Enter'||k.key===' '){k.preventDefault();move(+e.dataset.l)}})})}
+}
+</script>
+</body>
+</html>

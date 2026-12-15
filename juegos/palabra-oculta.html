@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Palabra oculta · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Palabra oculta: adivina una palabra de cinco letras en castellano en seis intentos. Las casillas se colorean en verde, amarillo o gris según aciertes la letra y su posición. Reto diario igual para todos y partidas libres, con teclado con Ñ, estadísticas y racha.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.po{display:grid;grid-template-rows:repeat(6,1fr);gap:7px;width:min(82vw,330px)}
+.pr{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+.pr.shake{animation:sh .4s}
+@keyframes sh{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+.tl{aspect-ratio:1;border:2px solid var(--line);border-radius:10px;display:grid;place-items:center;font:700 clamp(24px,7vw,34px) var(--fd);text-transform:uppercase;background:var(--surface)}
+.tl.fill{border-color:var(--muted);animation:tp .1s}
+@keyframes tp{50%{transform:scale(1.08)}}
+.tl.rv{animation:fl .5s ease both;animation-delay:calc(var(--k)*.22s)}
+@keyframes fl{0%{transform:rotateX(0)}49%{transform:rotateX(90deg);background:var(--surface);border-color:var(--muted);color:var(--ink)}50%,100%{transform:rotateX(0)}}
+.tl.g,.k.g{background:#16a34a;border-color:#16a34a;color:#fff}
+.tl.y,.k.y{background:#eab308;border-color:#eab308;color:#fff}
+.tl.x{background:light-dark(#64748b,#334155);border-color:transparent;color:#fff}
+.k.x{background:light-dark(#94a3b8,#1e293b);color:light-dark(#fff,#64748b)}
+.kb{display:grid;gap:6px;width:100%;max-width:560px}
+.kr{display:flex;justify-content:center;gap:5px}
+.k{flex:1;max-width:48px;min-height:54px;border-radius:9px;border:0;background:light-dark(#dbe3ec,#2a3756);font:700 17px var(--fd);cursor:pointer;color:var(--ink);padding:0}
+.k.w{max-width:76px;flex:1.6;font:700 13px var(--fb)}
+.k svg{width:22px;height:22px}
+.dist{display:grid;gap:4px;margin-top:10px}
+.dist div{display:grid;grid-template-columns:16px 1fr;gap:8px;align-items:center;font:600 14px var(--fb)}
+.dist span{background:var(--surface2);border-radius:6px;padding:2px 8px;text-align:end;min-width:26px}
+.dist span.me{background:#16a34a;color:#fff}
+.sts{display:flex;justify-content:space-around;text-align:center;margin:8px 0}
+.sts b{display:block;font:700 28px var(--fd)}
+.sts small{color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<main class="game">
+ <div style="width:100%;max-width:520px"><div id="sMode"></div></div>
+ <div class="status" id="status" aria-live="polite"></div>
+ <div class="po" id="po"></div>
+ <div class="kb" id="kb"></div>
+ <div class="actions"><button class="btn" id="statsBtn" type="button">Estadísticas</button><button class="btn hidden" id="newFree" type="button">Otra palabra</button></div>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'palabra-oculta',title:'Palabra oculta',steps:[
+ ['Elige el modo','Reto diario: una palabra al día, la misma para todo el mundo. Libre: palabras al azar, tantas como quieras.'],
+ ['Escribe una palabra de 5 letras','Con el teclado de la pantalla o el del ordenador, y pulsa «Enviar» (o Intro). Se admite cualquier combinación de 5 letras, pero lo que da pistas son las palabras de verdad.'],
+ ['Lee los colores','Verde: la letra está en la palabra y en ese sitio. Amarillo: está en la palabra, pero en otro sitio. Gris: no está.'],
+ ['Tienes 6 intentos','Usa las pistas para acercarte. El teclado también se colorea para que veas qué letras has probado.'],
+ ['Las tildes no cuentan','La Ñ sí es una letra distinta de la N.'],
+ ['Racha y estadísticas','Cada reto diario superado alarga tu racha. En «Estadísticas» ves cuántos intentos sueles necesitar y puedes copiar tu resultado para compartirlo.']]});
+const W=('abeja abril acero actor adios agudo aguja ahora aldea alero aleta algas altar amigo ancho anden angel antes apodo arbol arena aroma arroz asado atlas audaz avena aviso axila ayuda bahia balon banco banda barco barro baile bello besar bicho bingo blusa bolsa bomba borde botas brazo breve brisa broma bruja bueno burro busto cabra cacao caida cajas calle calma calor campo canal canoa canto caoba capaz carne carro carta casco causa cazar cebra cedro cejas celda cenar cerdo cerca cesta chico chile ciclo cielo cifra cinco circo cisne clase clavo clima cobre coche cofre colmo color comer conde coral corto costa crema crudo cruce cubos cueva curso curva dados danza datos deber dedos delta diana dicha dieta digno disco doble dolor donde dosis drama ducha dulce dunas duque elfos enano enero error espia etapa euros exito extra falda falso fango farol fecha feliz feria fibra ficha fiera filas final firma flaco flota fluir focas fondo forma frase freno fresa fruta fuego funda gafas gallo gamba ganso garra gasto gatos gemas genio gente globo golpe gordo gorra gotas grado grano grasa grave grito grupo guapo guiño gusto haber habla hacer hadas hielo higos hilos himno hogar hojas hongo horno hotel huevo humor ideal idolo igual jabon jamon jarra jaula joven joyas juego jugar julio junio junto jurar kayak labio lados lagos lapiz largo latas lavar lazos leche lejos lento leona letra libro licor lider limon linea lindo listo litro llama llave lleno lobos local lucha luces lugar lunes madre magia malla mamut manga mango manos manta mapas marco marea mares marzo mayor medio mejor melon menta mente mesas metal metro miedo mimos mirar mitad monte moral mosca motor mover mucho mudar mujer mundo museo musgo mutuo nadar naipe nariz natal naves necio negro nieto nieve ninja nivel noble noche norte notas novia nubes nuevo nueve oasis obras ocaso oeste ojala olivo ollas ondas opera orden oreja orcas oruga otoño ovalo oveja padre pagar palco palma palos panda panel papel parar pared parte pasos pasta patio patos pausa pavos pecho pedal peine pelea perla perro pesca piano picos pieza pinta pinza pista pizza placa plano plata plato playa plaza plomo pluma pobre poder poema poeta pollo polvo poner prado prima primo prisa prosa pulpo punta punto queso radio rampa ranas rango rasgo ratas rayos razon regla reina reloj remar remos renta resto retos reyes rezar rigor rimas risas ritmo robot rocas rodar rodeo rombo ronda rosal rubio rueda ruido rumbo rumor rural sabio sabor sacos salsa salto salud salvo sauce secar sello selva senda señal señor sepia siglo signo silla sitio sobre socio sofas solar soles sonar sopas sordo suave subir sucio sudor suelo sueño suero sumar surco tabla tacos talla tallo tapas tarde tarea tarta tazas techo tecla tejer telas temas temor tenis terco texto tigre timon tinta tirar tocar todos tomar tonto toros torre torta total traje trama tramo trapo trazo tribu trigo trono tropa trozo truco tubos tumba turno union untar vacas vagon valle valor vapor vasos vejez velas veloz venta verde verso viaje vicio video viejo vigor villa vinos viola virus visor vista viuda vivir volar votar vuelo yates yegua yemas yerno yogur zanja zarpa zonas zorro').split(' ');
+const ORDER=S.shuffle(W.slice(),S.rng(20261214));
+const ROWS=['qwertyuiop','asdfghjklñ','<zxcvbnm>'];
+const norm=c=>c.toLowerCase().replace(/[áàä]/g,'a').replace(/[éèë]/g,'e').replace(/[íìï]/g,'i').replace(/[óòö]/g,'o').replace(/[úùü]/g,'u');
+let mode=S.store.get('po-mode','diario'),ans,rows,cur,done,keyState;
+const sMode=S.seg($('sMode'),[{v:'diario',l:'Reto diario'},{v:'libre',l:'Libre'}],mode,v=>{mode=v;S.store.set('po-mode',v);start()});
+function dayIndex(){const d=new Date(),a=new Date(2026,0,1);return Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-a)/864e5)}
+function start(){keyState={};cur='';done=false;rows=[];
+ if(mode==='diario'){ans=ORDER[((dayIndex()%ORDER.length)+ORDER.length)%ORDER.length];const sv=S.store.get('po-day',null);if(sv&&sv.date===S.today()){rows=sv.rows;done=sv.done}}
+ else ans=W[Math.random()*W.length|0];
+ $('newFree').classList.toggle('hidden',mode!=='libre');
+ draw(true);kb();rows.forEach(r=>score(r).forEach((s,i)=>bump(r[i],s)));kb();
+ $('status').textContent=mode==='diario'?(done?'Ya has jugado el reto de hoy. ¡Vuelve mañana!':'Reto del '+new Date().toLocaleDateString('es-ES',{day:'numeric',month:'long'})):'Partida libre'}
+function score(g){const r=Array(5).fill('x'),a=[...ans];for(let i=0;i<5;i++)if(g[i]===a[i]){r[i]='g';a[i]=null}for(let i=0;i<5;i++)if(r[i]!=='g'){const k=a.indexOf(g[i]);if(k>=0){r[i]='y';a[k]=null}}return r}
+const rank={x:1,y:2,g:3};function bump(c,s){if(!keyState[c]||rank[s]>rank[keyState[c]])keyState[c]=s}
+function draw(full,revealRow){const po=$('po');if(full)po.innerHTML=Array.from({length:6},()=>`<div class="pr">${'<div class="tl"></div>'.repeat(5)}</div>`).join('');
+ [...po.children].forEach((row,r)=>{const g=rows[r];const tls=row.children;
+  if(g){const sc=score(g);for(let i=0;i<5;i++){const t=tls[i];t.textContent=g[i];t.className='tl '+sc[i]+(r===revealRow?' rv':'');t.style.setProperty('--k',i)}}
+  else if(r===rows.length&&!done){for(let i=0;i<5;i++){const t=tls[i];const ch=cur[i]||'';if(t.textContent!==ch){t.textContent=ch;t.className='tl'+(ch?' fill':'')}}}
+  else for(const t of tls){t.textContent='';t.className='tl'}})}
+function kb(){$('kb').innerHTML=ROWS.map(r=>`<div class="kr">${[...r].map(k=>k==='<'?`<button type="button" class="k w" data-k="enter">Enviar</button>`:k==='>'?`<button type="button" class="k w" data-k="back" aria-label="Borrar">${S.IC.back}</button>`:`<button type="button" class="k ${keyState[k]||''}" data-k="${k}">${k.toUpperCase()}</button>`).join('')}</div>`).join('');
+ $('kb').querySelectorAll('.k').forEach(b=>b.onclick=()=>press(b.dataset.k))}
+function press(k){if(done)return;if(k==='enter')return submit();if(k==='back'){cur=cur.slice(0,-1);draw();return}if(/^[a-zñ]$/.test(k)&&cur.length<5){cur+=k;S.sound('tap');draw()}}
+function submit(){if(cur.length<5){const row=$('po').children[rows.length];row.classList.remove('shake');void row.offsetWidth;row.classList.add('shake');S.sound('error');S.toast('Faltan letras');return}
+ const g=cur;rows.push(g);cur='';const sc=score(g);draw(false,rows.length-1);S.sound('flip');
+ const win=g===ans,lose=!win&&rows.length===6;if(win||lose)done=true;save();
+ setTimeout(()=>{sc.forEach((s,i)=>bump(g[i],s));kb();if(done)finish(win)},5*220+300)}
+function save(){if(mode!=='diario')return;S.store.set('po-day',{date:S.today(),rows,done})}
+function finish(win){const st=S.store.get('po-stats',{p:0,w:0,dist:[0,0,0,0,0,0],streak:0,max:0,last:null});
+ if(!(mode==='diario'&&st.lastPlayed===S.today())){st.p++;if(win){st.w++;st.dist[rows.length-1]++}
+  if(mode==='diario'){st.lastPlayed=S.today();if(win){const y=new Date();y.setDate(y.getDate()-1);const ys=y.getFullYear()+'-'+String(y.getMonth()+1).padStart(2,'0')+'-'+String(y.getDate()).padStart(2,'0');st.streak=st.last===ys?st.streak+1:1;st.last=S.today();st.max=Math.max(st.max,st.streak);S.record('palabra-racha',st.streak,'high')}else st.streak=0}
+  S.store.set('po-stats',st);S.stat('palabra-oculta',win?'win':'loss')}
+ if(win){$('po').children[rows.length-1].querySelectorAll('.tl').forEach((t,i)=>{t.animate([{transform:'translateY(0)'},{transform:'translateY(-14px)'},{transform:'translateY(0)'}],{duration:350,delay:i*90})})}
+ $('status').textContent=win?'¡Acertaste!':'La palabra era '+ans.toUpperCase();
+ setTimeout(()=>stats(win),900)}
+function shareText(){return `Palabra oculta · El Salón Recreativo de las Monfe${mode==='diario'?' · '+S.today():''}\n${done&&rows[rows.length-1]===ans?rows.length:'X'}/6\n`+rows.map(r=>score(r).map(s=>s==='g'?'🟩':s==='y'?'🟨':'⬛').join('')).join('\n')}
+function stats(fromEnd){const st=S.store.get('po-stats',{p:0,w:0,dist:[0,0,0,0,0,0],streak:0,max:0});const mx=Math.max(1,...st.dist);const me=done&&rows[rows.length-1]===ans?rows.length-1:-1;
+ if(fromEnd===true){S.sound('win');S.confetti()}else if(fromEnd===false)S.sound('lose');
+ const btns=[];if(done&&rows.length)btns.push({label:'Copiar resultado',onClick:()=>{try{navigator.clipboard.writeText(shareText()).then(()=>S.toast('Resultado copiado'),()=>S.toast('No se ha podido copiar'))}catch(e){S.toast('No se ha podido copiar')}}});
+ if(mode==='libre'&&done)btns.push({label:'Otra palabra',primary:true,onClick:start});else btns.push({label:'Cerrar',primary:true});
+ S.modal({title:typeof fromEnd==='boolean'?(fromEnd?'¡Acertaste!':'Era «'+ans.toUpperCase()+'»'):'Estadísticas',html:`<div class="sts"><div><b>${st.p}</b><small>Jugadas</small></div><div><b>${st.p?Math.round(st.w/st.p*100):0}%</b><small>Ganadas</small></div><div><b>${st.streak||0}</b><small>Racha diaria</small></div><div><b>${st.max||0}</b><small>Mejor racha</small></div></div><p style="margin:10px 0 0;font-weight:600">Intentos que necesitas</p><div class="dist">${st.dist.map((v,i)=>`<div><b>${i+1}</b><span class="${i===me?'me':''}" style="width:${Math.max(8,v/mx*100)}%">${v}</span></div>`).join('')}</div>`,buttons:btns})}
+$('statsBtn').onclick=()=>stats();$('newFree').onclick=start;
+document.addEventListener('keydown',e=>{if(document.querySelector('.modal')||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key==='Enter'){e.preventDefault();press('enter')}else if(e.key==='Backspace')press('back');else{const k=norm(e.key);if(/^[a-zñ]$/.test(k))press(k)}});
+start();
+}
+</script>
+</body>
+</html>

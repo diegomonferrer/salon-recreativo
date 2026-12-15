@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Parchís · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Parchís de 2 a 4 jugadores con las reglas españolas: salir con un 5, contar 20 al comer y 10 al llegar, barreras, seguros, repetir con 6 y castigo al tercer 6. Jugadores humanos en el mismo dispositivo o contra la máquina en tres niveles, con tablero ilustrado y dado animado.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.pw{width:min(96vw,620px);display:grid;gap:10px}
+.pb{width:100%;aspect-ratio:1;border-radius:18px;box-shadow:var(--shadow);background:#fdf6e3;user-select:none;touch-action:manipulation}
+.pb svg{width:100%;height:100%;display:block}
+.pc{cursor:default;transition:transform .12s}
+.pc.ok{cursor:pointer}
+.pc.ok .ring{animation:pulse 1s infinite}
+@keyframes pulse{50%{r:.55;opacity:.4}}
+.dbar{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.die{width:64px;height:64px;border-radius:16px;background:#fff;box-shadow:inset 0 -5px 0 #cbd5e1,0 6px 14px #0004;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:10px;border:0;cursor:pointer}
+.die i{width:11px;height:11px;border-radius:50%;background:#0f172a;place-self:center;visibility:hidden}
+.die i.v{visibility:visible}
+.die.roll{animation:shake .45s}
+@keyframes shake{25%{transform:rotate(-14deg) scale(1.05)}75%{transform:rotate(12deg)}}
+.die[disabled]{cursor:default;opacity:.85}
+.turnc{font:700 18px var(--fd);display:flex;align-items:center;gap:8px}
+.turnc i{width:18px;height:18px;border-radius:50%}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Número de jugadores</label><div id="sN"></div></div>
+  <div class="row"><label class="t">¿Cuántos son personas? (el resto juega la máquina)</label><div id="sH"></div></div>
+  <div class="row"><label class="t">Nivel de la máquina</label><div id="sLvl"></div></div>
+  <div class="actions" style="justify-content:flex-start"><button class="btn primary big" id="go" type="button">Empezar a jugar</button><button class="btn big" id="goOn" type="button">Jugar en línea</button></div>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="pw">
+   <div class="dbar"><span class="turnc" id="turnc"></span><button class="die" id="die" type="button" aria-label="Tirar el dado"></button></div>
+   <div class="status" id="status" aria-live="polite"></div>
+   <div class="pb" id="pb"></div>
+  </div>
+  <div class="actions"><button class="btn" id="opts" type="button">Abandonar y cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/online.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'parchis',title:'Parchís',steps:[
+ ['Prepara la partida','De 2 a 4 jugadores. Elige cuántos sois personas en este dispositivo (por turnos); los demás colores los juega la máquina. Juegan en este orden: amarillo, azul, rojo y verde.'],
+ ['Tira el dado','Toca el dado cuando sea tu turno. Para sacar una ficha de casa necesitas un 5 (y si puedes sacar, es obligatorio).'],
+ ['Mueve una ficha','Las fichas que pueden moverse tienen un aro que parpadea: toca la que quieras. Avanzan en sentido contrario a las agujas del reloj y, tras dar la vuelta, entran por su pasillo de color hasta la meta del centro (con la cuenta exacta).'],
+ ['Comer y contar','Si acabas en una casilla con una ficha rival (que no sea un seguro, los círculos grises), te la comes: vuelve a su casa y tú cuentas 20 con la ficha que quieras. Al llegar a la meta cuentas 10.'],
+ ['Barreras','Dos fichas del mismo color en una casilla forman una barrera: nadie puede pasar. Si sacas un 6 y tienes una barrera, debes abrirla.'],
+ ['El 6','Con un 6 vuelves a tirar. Si ya tienes todas las fichas fuera de casa, el 6 cuenta como 7. Si sacas tres 6 seguidos, la última ficha que moviste vuelve a casa (salvo que esté en su pasillo).'],
+ ['Gana','quien mete antes sus 4 fichas en la meta.']]});
+/* ---------- geometría ---------- */
+const TR=[];const P=(x,y)=>TR.push([x,y]);
+for(let y=18;y>=11;y--)P(10,y);for(let x=11;x<=18;x++)P(x,10);P(18,9);for(let x=18;x>=11;x--)P(x,8);for(let y=7;y>=0;y--)P(10,y);P(9,0);for(let y=0;y<=7;y++)P(8,y);for(let x=7;x>=0;x--)P(x,8);P(0,9);for(let x=0;x<=7;x++)P(x,10);for(let y=11;y<=18;y++)P(8,y);P(9,18);
+const SEG=new Set([4,11,16,21,28,33,38,45,50,55,62,67]);
+const CL=[{n:'Amarillo',c:'#facc15',d:'#a16207',s:4,home:[11,11],pas:k=>[9,17-k],meta:[9.5,10.45]},{n:'Azul',c:'#3b82f6',d:'#1e3a8a',s:21,home:[11,0],pas:k=>[17-k,9],meta:[10.45,9.5]},{n:'Rojo',c:'#ef4444',d:'#7f1d1d',s:38,home:[0,0],pas:k=>[9,1+k],meta:[9.5,8.55]},{n:'Verde',c:'#22c55e',d:'#14532d',s:55,home:[0,11],pas:k=>[1+k,9],meta:[8.55,9.5]}];
+const SEATS={2:[0,2],3:[0,1,2],4:[0,1,2,3]};
+const pref=S.store.get('par',{n:'4',h:'1',l:'2'});
+let sH;const hOpts=n=>Array.from({length:+n},(_,i)=>({v:String(i+1),l:String(i+1)}));
+const sN=S.seg($('sN'),[{v:'2',l:'2'},{v:'3',l:'3'},{v:'4',l:'4'}],pref.n,v=>{sH=S.seg($('sH'),hOpts(v),String(Math.min(+sH.get(),+v)))});
+sH=S.seg($('sH'),hOpts(pref.n),pref.h);
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);
+let cfg,players,pcs,cur,die,sixes,lastMoved,phase,bonus,busy=false,over=false,mv=[],ON=false,MY=0,Q=[];
+const OL={game:'parchis',min:2,max:4,onStart:info=>{ON=true;MY=info.seat;$('setup').classList.add('hidden');$('play').classList.remove('hidden');
+ Online.onState(s=>{if(s.fresh){document.querySelectorAll('.modal').forEach(m=>m.remove());Q=[];startOn(s.n);return}Q.push(s);pumpP()});
+ if(info.host)startOn(info.n,true);else $('status').textContent='Esperando a que empiece la partida…'}};
+function startOn(n,send){cfg={n,h:1,l:2};players=SEATS[n].map((c,i)=>({c,human:i===MY,remote:i!==MY,seat:i}));pcs=[0,1,2,3].map(()=>[-1,-1,-1,-1]);cur=0;sixes=0;lastMoved=null;over=false;busy=false;startTurn();if(send)Online.send({fresh:true,n})}
+function pumpP(){if(busy||!Q.length||!players||!pl().remote)return;const e=Q[0];if(e.t==='r'&&phase==='roll'){Q.shift();roll(e.v)}else if(e.t==='m'&&phase==='move'&&mv.length){Q.shift();const m=mv.find(x=>x.j===e.j)||mv[0];doMove(m,false)}}
+const who=p=>ON?(p.seat===MY?'Tú':Online.nameOf(p.seat)):CL[p.c].n;
+Online.autoJoin(OL);
+$('go').onclick=()=>{cfg={n:+sN.get(),h:+sH.get(),l:+sLvl.get()};S.store.set('par',{n:String(cfg.n),h:String(cfg.h),l:String(cfg.l)});
+ players=SEATS[cfg.n].map((c,i)=>({c,human:i<cfg.h}));pcs=[0,1,2,3].map(()=>[-1,-1,-1,-1]);cur=0;sixes=0;lastMoved=null;over=false;busy=false;
+ $('setup').classList.add('hidden');$('play').classList.remove('hidden');startTurn()};
+$('goOn').onclick=()=>Online.open(OL);
+$('opts').onclick=()=>{over=true;if(ON){Online.leave();ON=false}$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+/* ---------- reglas ---------- */
+const idx=(c,p)=>(CL[c].s+p)%68;
+function occTrack(i){const a=[];for(const pl of players)pcs[pl.c].forEach((p,j)=>{if(p>=0&&p<=63&&idx(pl.c,p)===i)a.push({c:pl.c,j})});return a}
+function barrierAt(i){const o=occTrack(i);return o.length===2&&o[0].c===o[1].c}
+function canMove(c,j,d){const p=pcs[c][j];
+ if(p===-1){if(d!==5)return null;const o=occTrack(CL[c].s);if(o.filter(x=>x.c===c).length>=2)return null;const cap=o.length>=2?o.filter(x=>x.c!==c).pop():null;return {c,j,from:-1,to:0,cap}}
+ if(p===71)return null;const np=p+d;if(np>71)return null;
+ for(let q=p+1;q<=Math.min(np,63);q++){if(barrierAt(idx(c,q)))return null}
+ if(np<=63){const i=idx(c,np),o=occTrack(i);if(o.length>=2)return null;let cap=null;if(o.length===1&&o[0].c!==c&&!SEG.has(i))cap=o[0];return {c,j,from:p,to:np,cap}}
+ return {c,j,from:p,to:np,cap:null}}
+function legalMoves(c,d,isBonus){let ms=[0,1,2,3].map(j=>canMove(c,j,d)).filter(Boolean);
+ if(!isBonus){if(d===5){const ex=ms.filter(m=>m.from===-1);if(ex.length)ms=[ex[0]]}
+  if(die===6){const bar=ms.filter(m=>m.from>=0&&m.from<=63&&barrierAt(idx(c,m.from))&&occTrack(idx(c,m.from)).every(x=>x.c===c));if(bar.length)ms=bar}}
+ const seen=new Set();return ms.filter(m=>{const k=m.from+':'+m.to;if(seen.has(k))return false;seen.add(k);return true})}
+const allOut=c=>pcs[c].every(p=>p!==-1);
+/* ---------- IA ---------- */
+function threatened(c,i){if(SEG.has(i))return false;for(const pl of players){if(pl.c===c)continue;for(const p of pcs[pl.c]){if(p<0||p>63)continue;const from=idx(pl.c,p);const dist=(i-from+68)%68;if(dist>=1&&dist<=7&&p+dist<=63)return true}}return false}
+function aiChoose(ms){if(cfg.l===1)return ms[Math.random()*ms.length|0];
+ return ms.map(m=>{let s=0;const c=m.c;if(m.cap)s+=120;if(m.to===71)s+=90;if(m.from===-1)s+=50;
+  if(m.to<=63){const i=idx(c,m.to);if(SEG.has(i))s+=25;if(threatened(c,i))s-=45;if(occTrack(i).some(x=>x.c===c))s+=12}else s+=30;
+  if(m.from>=0&&m.from<=63&&threatened(c,idx(c,m.from)))s+=35;s+=m.to*.4;if(cfg.l===2)s+=Math.random()*25;return {m,s}}).sort((a,b)=>b.s-a.s)[0].m}
+/* ---------- flujo ---------- */
+const pl=()=>players[cur];
+function startTurn(){if(over)return;sixes=0;phase='roll';bonus=0;render();prompt()}
+function prompt(){const p=pl(),C=CL[p.c];$('turnc').innerHTML=`<i style="background:${C.c}"></i>${ON?who(p)+' · '+C.n.toLowerCase():C.n+(p.human?'':' (máquina)')}`;
+ if(p.remote){$('status').textContent=(phase==='roll'?'Tira ':'Mueve ')+who(p)+'…';$('die').disabled=true;setTimeout(pumpP,50);return}
+ if(phase==='roll'){$('status').textContent=p.human?'Toca el dado para tirar':'La máquina tira el dado…';$('die').disabled=!p.human;if(!p.human){busy=true;setTimeout(()=>{busy=false;roll()},700)}}}
+$('die').onclick=()=>{if(phase==='roll'&&pl().human&&!busy)roll()};
+function faces(n){const on={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]}[n];$('die').innerHTML=Array.from({length:9},(_,k)=>`<i class="${on.includes(k)?'v':''}"></i>`).join('')}
+faces(5);
+async function roll(forced){busy=true;$('die').disabled=true;$('die').classList.remove('roll');void $('die').offsetWidth;$('die').classList.add('roll');S.sound('tick');
+ for(let k=0;k<6;k++){faces(1+Math.random()*6|0);await S.wait(60)}const v=forced||1+Math.random()*6|0;faces(v);busy=false;if(ON&&!forced)Online.send({t:'r',v});
+ const c=pl().c;die=v;if(v===6){sixes++;if(sixes===3){if(lastMoved&&lastMoved.c===c&&pcs[c][lastMoved.j]>=0&&pcs[c][lastMoved.j]<=63){pcs[c][lastMoved.j]=-1;S.sound('lose');S.toast('¡Tercer 6! La última ficha movida vuelve a casa',1800)}else S.toast('¡Tercer 6! Pierdes el turno',1500);render();return setTimeout(nextPlayer,1200)}}
+ const d=v===6&&allOut(c)?7:v;if(d===7)S.toast('Con todas fuera, el 6 cuenta 7',1100);offer(d,false)}
+function offer(d,isBonus){const c=pl().c;mv=legalMoves(c,d,isBonus);phase='move';
+ if(!mv.length){S.toast(isBonus?`No puedes contar ${d}`:(pl().human?'No puedes mover':`${CL[c].n} no puede mover`),1100);render();return setTimeout(()=>afterMove(isBonus),900)}
+ render();if(pl().remote){$('status').textContent='Mueve '+who(pl())+'…';setTimeout(pumpP,50);return}if(pl().human){$('status').textContent=isBonus?`Cuentas ${d}: elige ficha`:`Has sacado ${die}${d!==die?' (cuenta 7)':''}: elige ficha`;}
+ else{busy=true;setTimeout(()=>{busy=false;doMove(aiChoose(mv),isBonus)},600)}}
+async function doMove(m,isBonus){mv=[];busy=true;const c=m.c;render();
+ if(m.from===-1){pcs[c][m.j]=0;S.sound('pop')}else{for(let q=m.from+1;q<=m.to;q++){pcs[c][m.j]=q;render();S.sound('tick');await S.wait(110)}}
+ lastMoved={c,j:m.j};let extra=0;
+ if(m.cap){pcs[m.cap.c][m.cap.j]=-1;S.sound('boom');S.vibrate([40,30,60]);S.toast(`¡${CL[c].n} se come una ficha ${CL[m.cap.c].n.toLowerCase()}! Cuenta 20`,1600);extra=20}
+ if(pcs[c][m.j]===71){S.sound('win');S.toast('¡A la meta! Cuenta 10',1300);extra=10;if(pcs[c].every(p=>p===71)){render();return win(c)}}
+ busy=false;render();if(extra){await S.wait(700);return offer(extra,true)}afterMove(isBonus)}
+function afterMove(){if(over)return;if(die===6&&sixes<3){phase='roll';render();S.toast('¡6! Vuelves a tirar',900);setTimeout(prompt,500);return}nextPlayer()}
+function nextPlayer(){cur=(cur+1)%players.length;startTurn()}
+function win(c){over=true;render();const humanWin=players.find(p=>p.c===c).human;const solo=cfg.h===1;if(solo)S.stat('parchis',humanWin?'win':'loss');if(ON){const P=players.find(p=>p.c===c);S.result({title:`¡Gana ${who(P)==='Tú'?'tu color':who(P)}!`,big:humanWin?'¡Has ganado!':who(P)+' gana',sub:'Las 4 fichas en la meta',win:humanWin,lose:!humanWin,again:()=>{if(Online.room&&Online.room.data&&Online.room.data.host===Online.uid)startOn(players.length,true);else S.toast('La revancha la empieza el anfitrión')},menu:()=>$('opts').click()});return}
+ S.result({title:`¡Gana ${CL[c].n}!`,big:humanWin?(solo?'¡Has ganado!':'¡Enhorabuena!'):'Gana la máquina',sub:'Las 4 fichas en la meta',win:humanWin,lose:!humanWin,again:()=>$('go').click(),menu:()=>$('opts').click()})}
+/* ---------- dibujo ---------- */
+function posXY(c,j){const p=pcs[c][j];if(p===-1){const [hx,hy]=CL[c].home;const k=[[2.6,2.6],[5.4,2.6],[2.6,5.4],[5.4,5.4]][j];return [hx+k[0],hy+k[1]]}
+ if(p===71){const [mx,my]=CL[c].meta;const o=(j-1.5)*.42;return CL[c].pas(0)[0]===9?[mx+o,my]:[mx,my+o]}
+ if(p>=64){const [x,y]=CL[c].pas(p-64);return [x+.5,y+.5]}const [x,y]=TR[idx(c,p)];return [x+.5,y+.5]}
+function render(){const s=[];s.push('<svg viewBox="-.3 -.3 19.6 19.6" role="img" aria-label="Tablero de parchís">');
+ CL.forEach((C,c)=>{const [hx,hy]=C.home;s.push(`<rect x="${hx+.2}" y="${hy+.2}" width="7.6" height="7.6" rx="1" fill="${C.c}"/><rect x="${hx+1.1}" y="${hy+1.1}" width="5.8" height="5.8" rx="2.9" fill="#fff" opacity=".9"/>`);
+  [[2.6,2.6],[5.4,2.6],[2.6,5.4],[5.4,5.4]].forEach(([a,b])=>s.push(`<circle cx="${hx+a}" cy="${hy+b}" r=".55" fill="${C.c}" opacity=".35"/>`))});
+ TR.forEach(([x,y],i)=>{const own=CL.find(C=>C.s===i);s.push(`<rect x="${x+.04}" y="${y+.04}" width=".92" height=".92" rx=".12" fill="${own?own.c:'#fff'}" stroke="#d6cdb8" stroke-width=".05"/>`);if(SEG.has(i)&&!own)s.push(`<circle cx="${x+.5}" cy="${y+.5}" r=".26" fill="none" stroke="#94a3b8" stroke-width=".08"/>`);if(own)s.push(`<circle cx="${x+.5}" cy="${y+.5}" r=".26" fill="none" stroke="#fff" stroke-width=".08"/>`)});
+ CL.forEach(C=>{for(let k=0;k<7;k++){const [x,y]=C.pas(k);s.push(`<rect x="${x+.04}" y="${y+.04}" width=".92" height=".92" rx=".12" fill="${C.c}" opacity=".78"/>`)}});
+ s.push(`<polygon points="8,11 11,11 9.5,9.5" fill="${CL[0].c}"/><polygon points="11,8 11,11 9.5,9.5" fill="${CL[1].c}"/><polygon points="8,8 11,8 9.5,9.5" fill="${CL[2].c}"/><polygon points="8,8 8,11 9.5,9.5" fill="${CL[3].c}"/>`);
+ const okSet=new Map();if(pl()&&pl().human&&!busy)mv.forEach(m=>okSet.set(m.c+':'+m.j,m));
+ const groups=new Map();players.forEach(P=>[0,1,2,3].forEach(j=>{const p=pcs[P.c][j];if(p>=0&&p<=63){const i=idx(P.c,p);if(!groups.has(i))groups.set(i,[]);groups.get(i).push([P.c,j])}}));
+ players.forEach(P=>{const C=CL[P.c];[0,1,2,3].forEach(j=>{let [x,y]=posXY(P.c,j);const p=pcs[P.c][j];if(p>=0&&p<=63){const g=groups.get(idx(P.c,p));if(g.length>1){const k=g.findIndex(a=>a[0]===P.c&&a[1]===j);const [tx,ty]=TR[idx(P.c,p)];const vert=tx>=8&&tx<=10;const o=(k-.5)*.42;if(vert)x+=o;else y+=o}}
+   const ok=okSet.has(P.c+':'+j);s.push(`<g class="pc${ok?' ok':''}" data-k="${P.c}:${j}">${ok?`<circle class="ring" cx="${x}" cy="${y}" r=".5" fill="none" stroke="#0f172a" stroke-width=".1"/>`:''}<circle cx="${x}" cy="${y+.06}" r=".34" fill="#0004"/><circle cx="${x}" cy="${y}" r=".34" fill="${C.c}" stroke="${C.d}" stroke-width=".07"/><circle cx="${x}" cy="${y}" r=".16" fill="#fff" opacity=".45"/></g>`)})});
+ s.push('</svg>');$('pb').innerHTML=s.join('');
+ $('pb').querySelectorAll('.pc.ok').forEach(g=>g.addEventListener('click',()=>{const m=okSet.get(g.dataset.k);if(m&&!busy){if(ON)Online.send({t:'m',j:m.j});doMove(m,false)}}));
+ $('die').disabled=!(phase==='roll'&&pl()&&pl().human&&!busy&&!over)}
+}
+</script>
+</body>
+</html>

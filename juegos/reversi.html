@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Reversi · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Reversi en tablero de 8×8: coloca fichas para encerrar las del rival y darles la vuelta. Contra la máquina en tres niveles o a dos jugadores, con jugadas posibles marcadas, fichas que giran y marcador en directo.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.rb{width:min(94vw,540px);aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);gap:2px;background:#064e3b;padding:8px;border-radius:18px;box-shadow:inset 0 0 0 4px #022c22,var(--shadow);user-select:none}
+.rc{background:#15803d;border-radius:4px;display:grid;place-items:center;cursor:default;perspective:300px}
+.rc.ok{cursor:pointer}
+.rc.ok::after{content:"";width:26%;height:26%;border-radius:50%;background:#ffffff40}
+.rc.ok.bk::after{background:#0f172a44}
+.rc.last{background:#16a34a}
+.dk{width:82%;height:82%;border-radius:50%;transition:transform .35s;transform-style:preserve-3d;position:relative}
+.dk i{position:absolute;inset:0;border-radius:50%;backface-visibility:hidden}
+.dk i:first-child{background:radial-gradient(circle at 35% 30%,#475569,#0b1220);box-shadow:0 3px 5px #0007}
+.dk i:last-child{background:radial-gradient(circle at 35% 30%,#fff,#d6dde6);transform:rotateY(180deg);box-shadow:0 3px 5px #0007}
+.dk.w{transform:rotateY(180deg)}
+.dk.new{animation:drop .25s}
+@keyframes drop{from{transform:scale(1.4);opacity:0}}
+.dot.bk{background:#0b1220}.dot.wh{background:#fff;box-shadow:0 0 0 1px #0004}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Rival</label><div id="sRival"></div></div>
+  <div class="row" id="rowLvl"><label class="t">Nivel de la máquina</label><div id="sLvl"></div></div>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip" id="c1"><span class="dot bk"></span><span id="n1">Tú</span> <b id="s1">2</b></span><span class="chip" id="c2"><span class="dot wh"></span><span id="n2">Máquina</span> <b id="s2">2</b></span></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="rb" id="rb"></div>
+  <div class="actions"><button class="btn" id="undo" type="button"></button><button class="btn" id="again" type="button">Nueva partida</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/online.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'reversi',title:'Reversi',steps:[
+ ['Empiezan las negras','Cada jugador tiene un color. En el centro hay dos fichas de cada uno. Contra la máquina, en cada partida nueva cambias de color.'],
+ ['Encierra fichas rivales','Pon tu ficha en una casilla de forma que entre ella y otra tuya quede una fila seguida de fichas rivales (en horizontal, vertical o diagonal). Esas fichas se dan la vuelta y pasan a ser tuyas.'],
+ ['Solo jugadas válidas','Las casillas donde puedes jugar están marcadas con un punto. Si no tienes ninguna, pasas turno automáticamente.'],
+ ['Consejo','Las esquinas son oro: nadie puede darles la vuelta. Las casillas pegadas a una esquina vacía suelen ser peligrosas.'],
+ ['Fin de la partida','Cuando ninguno de los dos puede jugar. Gana quien tenga más fichas de su color.']]});
+$('undo').innerHTML=S.IC.undo+'Deshacer';
+const W8=[120,-20,20,5,5,20,-20,120,-20,-40,-5,-5,-5,-5,-40,-20,20,-5,15,3,3,15,-5,20,5,-5,3,3,3,3,-5,5,5,-5,3,3,3,3,-5,5,20,-5,15,3,3,15,-5,20,-20,-40,-5,-5,-5,-5,-40,-20,120,-20,20,5,5,20,-20,120];
+const D8=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+const pref=S.store.get('rev',{r:'cpu',l:'2'});
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);
+const sRival=S.seg($('sRival'),[{v:'cpu',l:'Contra la máquina'},{v:'2p',l:'2 jugadores'},{v:'online',l:'En línea'}],pref.r,v=>$('rowLvl').classList.toggle('hidden',v!=='cpu'));$('rowLvl').classList.toggle('hidden',pref.r!=='cpu');
+let cfg,B,turn,human,games=0,busy=false,over=false,hist=[],last=-1,flipped=[];
+const vs=()=>cfg.r==='cpu',on=()=>cfg&&cfg.r==='online';let MY=1;
+const OL={game:'reversi',min:2,max:2,onStart:info=>{cfg={r:'online',l:2};games=0;MY=info.seat===0?1:-1;$('setup').classList.add('hidden');$('play').classList.remove('hidden');build();
+ Online.onState(s=>{human=MY;B=s.B;turn=s.turn;games=s.games;last=s.last;over=false;busy=false;hist=[];document.querySelectorAll('.modal').forEach(m=>m.remove());setNames();if(s.last>=0)S.sound('drop');refresh(true)});
+ if(info.host)newGame();else{setNames();$('status').textContent='Esperando a que empiece la partida…'}}};
+function setNames(){if(!on())return;$('n1').textContent=MY===1?'Tú':Online.nameOf(0);$('n2').textContent=MY===-1?'Tú':Online.nameOf(1)}
+Online.autoJoin(OL);
+$('go').onclick=()=>{cfg={r:sRival.get(),l:+sLvl.get()};S.store.set('rev',{r:cfg.r,l:String(cfg.l)});games=0;if(on()){Online.open({...OL,opts:{}});return}$('setup').classList.add('hidden');$('play').classList.remove('hidden');build();newGame()};
+$('opts').onclick=()=>{busy=false;if(on())Online.leave();$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('again').onclick=()=>{if(!busy)newGame()};
+$('undo').onclick=()=>{if(busy||!hist.length)return;let h=hist.pop();B=h.B;turn=h.turn;last=-1;flipped=[];over=false;refresh(true)};
+function flips(b,s,c){if(b[s])return [];const o=-c,r0=s>>3,c0=s&7,out=[];for(const [dr,dc] of D8){let r=r0+dr,cc=c0+dc;const line=[];while(r>=0&&r<8&&cc>=0&&cc<8&&b[r*8+cc]===o){line.push(r*8+cc);r+=dr;cc+=dc}if(line.length&&r>=0&&r<8&&cc>=0&&cc<8&&b[r*8+cc]===c)out.push(...line)}return out}
+const movesOf=(b,c)=>{const a=[];for(let s=0;s<64;s++)if(!b[s]&&flips(b,s,c).length)a.push(s);return a};
+function put(b,s,c){const f=flips(b,s,c);const n=b.slice();n[s]=c;f.forEach(x=>n[x]=c);return n}
+function evalB(b,c){let v=0,e=0;for(let s=0;s<64;s++){if(b[s]===c)v+=W8[s];else if(b[s]===-c)v-=W8[s];else e++}
+ if(e<=12){let d=0;for(const x of b)d+=x===c?1:x===-c?-1:0;v+=d*8}const m=movesOf(b,c).length-movesOf(b,-c).length;return v+m*6}
+let t0,lim,nodes;
+function nega(b,c,d,a,be,passed){if(++nodes%256===0&&performance.now()-t0>lim)throw 0;const ms=movesOf(b,c);
+ if(!ms.length){if(passed){let d2=0;for(const x of b)d2+=x===c?1:x===-c?-1:0;return d2>0?10000+d2:d2<0?-10000+d2:0}return -nega(b,-c,d,-be,-a,true)}
+ if(d<=0)return evalB(b,c);let best=-1e9;ms.sort((x,y)=>W8[y]-W8[x]);for(const s of ms){const v=-nega(put(b,s,c),-c,d-1,-be,-a,false);if(v>best)best=v;if(v>a)a=v;if(a>=be)break}return best}
+function ai(){const ms=movesOf(B,turn);if(cfg.l===1){if(Math.random()<.5)return ms[Math.random()*ms.length|0];return ms.sort((a,b)=>flips(B,b,turn).length-flips(B,a,turn).length)[0]}
+ const empty=B.filter(x=>!x).length;const maxD=cfg.l===2?3:(empty<=12?empty:7);lim=cfg.l===3?1500:500;t0=performance.now();let best=ms[0];
+ for(let d=1;d<=maxD;d++){nodes=0;try{let bv=-1e9,bm=ms[0];for(const s of S.shuffle(ms.slice())){const v=-nega(put(B,s,turn),-turn,d-1,-1e9,1e9,false);if(v>bv){bv=v;bm=s}}best=bm}catch(e){break}}return best}
+function build(){$('rb').innerHTML=Array.from({length:64},(_,s)=>`<div class="rc" data-s="${s}"></div>`).join('');$('rb').querySelectorAll('.rc').forEach(e=>e.onclick=()=>tap(+e.dataset.s))}
+function newGame(){B=Array(64).fill(0);B[27]=B[36]=-1;B[28]=B[35]=1;turn=1;human=vs()?(games%2===0?1:-1):on()?MY:1;games++;hist=[];last=-1;flipped=[];over=false;busy=false;
+ $('n1').textContent=vs()?(human===1?'Tú':'Máquina'):'Negras';$('n2').textContent=vs()?(human===-1?'Tú':'Máquina'):'Blancas';setNames();refresh(true);if(on())Online.send({B,turn,games,last})}
+function render(fresh){const ms=(!(vs()||on())||turn===human)&&!over?movesOf(B,turn):[];
+ $('rb').querySelectorAll('.rc').forEach(e=>{const s=+e.dataset.s,v=B[s];e.className='rc'+(ms.includes(s)?' ok'+(turn===1?' bk':''):'')+(s===last?' last':'');
+  if(!v){e.innerHTML='';return}let dk=e.querySelector('.dk');if(!dk||fresh){e.innerHTML='<div class="dk"><i></i><i></i></div>';dk=e.firstChild;if(s===last)dk.classList.add('new')}
+  dk.classList.toggle('w',v===-1)});
+ const n1=B.filter(x=>x===1).length,n2=B.filter(x=>x===-1).length;$('s1').textContent=n1;$('s2').textContent=n2;$('c1').classList.toggle('on',!over&&turn===1);$('c2').classList.toggle('on',!over&&turn===-1);$('undo').disabled=!hist.length||on()}
+function refresh(fresh){render(fresh);if(!movesOf(B,turn).length){if(!movesOf(B,-turn).length)return finish();S.toast((vs()?(turn===human?'No puedes jugar':'La máquina no puede jugar'):'Las '+(turn===1?'negras':'blancas')+' no pueden jugar')+': pasa el turno');turn=-turn;render()}
+ $('status').textContent=vs()?(turn===human?'Te toca':'La máquina está pensando…'):on()?(turn===human?'Te toca':'Juega '+Online.nameOf(turn===1?0:1)):'Juegan las '+(turn===1?'negras':'blancas');
+ if(vs()&&turn!==human){busy=true;setTimeout(()=>{const s=ai();busy=false;play(s)},450)}}
+function tap(s){if(busy||over||((vs()||on())&&turn!==human))return;if(!flips(B,s,turn).length){S.sound('error');return}hist.push({B:B.slice(),turn});play(s);if(on())Online.send({B,turn,games,last})}
+function play(s){B=put(B,s,turn);last=s;S.sound('drop');S.vibrate(8);turn=-turn;refresh()}
+function finish(){over=true;render();const n1=B.filter(x=>x===1).length,n2=B.filter(x=>x===-1).length;const w=n1===n2?0:n1>n2?1:-1;
+ const me=vs()||on();const res=w===0?'draw':me?(w===human?'win':'loss'):'win';if(me)S.stat('reversi',res);
+ const t=w===0?'Empate':me?(w===human?'¡Has ganado!':(vs()?'Gana la máquina':'Gana '+Online.nameOf(w===1?0:1))):'¡Ganan las '+(w===1?'negras':'blancas')+'!';$('status').textContent=t;
+ setTimeout(()=>S.result({title:t,big:`${n1} – ${n2}`,sub:'negras – blancas',win:res==='win',lose:res==='loss',again:newGame,menu:()=>$('opts').click()}),700)}
+}
+</script>
+</body>
+</html>

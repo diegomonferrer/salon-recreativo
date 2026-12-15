@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tenis de pantalla · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Tenis de pantalla, el clásico de dos palas y una pelota: contra la máquina en tres niveles o a dos jugadores en el mismo dispositivo. En el móvil en vertical el campo se gira y cada jugador controla su pala desde su mitad de la pantalla.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.st{position:relative;border-radius:20px;overflow:hidden;box-shadow:var(--shadow);touch-action:none}
+canvas{display:block}
+.ov{position:absolute;inset:0;display:grid;place-items:center;background:#0b1220cc;color:#fff;text-align:center;padding:14px}
+.ov b{display:block;font:700 36px var(--fd)}
+.ov p{margin:6px 0 12px;opacity:.85}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Rival</label><div id="sRival"></div></div>
+  <div class="row" id="rowLvl"><label class="t">Nivel de la máquina</label><div id="sLvl"></div></div>
+  <div class="row"><label class="t">Partida a</label><div id="sPts"></div></div>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip"><span class="dot" style="background:var(--p1)"></span><span id="n1">Tú</span> <b id="s1">0</b></span><span class="chip"><span class="dot" style="background:var(--p2)"></span><span id="n2">Máquina</span> <b id="s2">0</b></span></div>
+  <div class="st" id="st"><canvas id="cv"></canvas><div class="ov" id="ov"></div></div>
+  <p id="help" style="color:var(--muted);font-size:13px;margin:0;text-align:center"></p>
+  <div class="actions"><button class="btn" id="pause" type="button">Pausa</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'pong',title:'Tenis de pantalla',steps:[
+ ['Elige rival','Contra la máquina (fácil, medio o difícil) o a dos jugadores en el mismo dispositivo. Elige también a cuántos puntos se juega.'],
+ ['Mueve tu pala','En el ordenador: jugador 1 con W y S, jugador 2 con las flechas arriba y abajo (contra la máquina, tú puedes usar cualquiera de las dos o el ratón). En el móvil: desliza el dedo en tu mitad de la pantalla.'],
+ ['En el móvil en vertical','El campo se gira: el jugador 1 juega abajo y el jugador 2 arriba. Ideal para jugar con el móvil sobre la mesa, uno a cada lado.'],
+ ['Devuelve la pelota','Si la pelota golpea el extremo de la pala, sale más inclinada. Cada golpe la acelera un poco.'],
+ ['Gana el primero en llegar','Se suma un punto cuando el rival no consigue devolverla. Gana quien llega antes a los puntos elegidos.']]});
+const L=800,Wd=500,PH=90,PW=14,BR=9;
+const pref=S.store.get('pong',{r:'cpu',l:'2',p:'7'});
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);
+const sRival=S.seg($('sRival'),[{v:'cpu',l:'Contra la máquina'},{v:'2p',l:'2 jugadores'}],pref.r,v=>$('rowLvl').classList.toggle('hidden',v!=='cpu'));
+const sPts=S.seg($('sPts'),[{v:'5',l:'5 puntos'},{v:'7',l:'7 puntos'},{v:'11',l:'11 puntos'}],pref.p);$('rowLvl').classList.toggle('hidden',pref.r!=='cpu');
+const cv=$('cv'),ctx=cv.getContext('2d');let K=1,portrait=false,dpr=1;
+let cfg,p1,p2,ball,sc,state='idle',lastT,raf,serveDir=1,trail=[],aiErr=0;
+$('go').onclick=()=>{cfg={r:sRival.get(),l:+sLvl.get(),p:+sPts.get()};S.store.set('pong',{r:cfg.r,l:String(cfg.l),p:String(cfg.p)});$('setup').classList.add('hidden');$('play').classList.remove('hidden');
+ $('n1').textContent=cfg.r==='cpu'?'Tú':'Jugador 1';$('n2').textContent=cfg.r==='cpu'?'Máquina':'Jugador 2';fit();reset()};
+$('opts').onclick=()=>{state='idle';cancelAnimationFrame(raf);$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('pause').onclick=()=>pause();
+function fit(){portrait=innerHeight>innerWidth*1.1;dpr=devicePixelRatio||1;const aw=Math.min(innerWidth-24,900),ah=innerHeight-(portrait?230:220);
+ if(portrait){K=Math.min(aw/Wd,ah/L);cv.width=Wd*K*dpr;cv.height=L*K*dpr;cv.style.width=Wd*K+'px';cv.style.height=L*K+'px'}else{K=Math.min(aw/L,ah/Wd);cv.width=L*K*dpr;cv.height=Wd*K*dpr;cv.style.width=L*K+'px';cv.style.height=Wd*K+'px'}
+ $('help').textContent=portrait?(cfg&&cfg.r==='2p'?'Jugador 1 abajo, jugador 2 arriba: cada uno desliza el dedo en su mitad.':'Tú juegas abajo: desliza el dedo para mover la pala.'):(cfg&&cfg.r==='2p'?'Jugador 1: W y S o mitad izquierda · Jugador 2: flechas o mitad derecha':'Mueve tu pala (izquierda) con el ratón, el dedo, W/S o las flechas.');draw()}
+addEventListener('resize',()=>{if(cfg)fit()});
+function reset(){p1={y:Wd/2,t:Wd/2};p2={y:Wd/2,t:Wd/2};sc=[0,0];serveDir=Math.random()<.5?1:-1;hud();newBall(false);state='idle';draw();overlay('¿Listos?',`Gana quien llegue a ${cfg.p} puntos`,'Sacar')}
+function newBall(go){ball={x:L/2,y:Wd/2,vx:0,vy:0,sp:7.2};trail=[];if(go)serve()}
+function serve(){const a=(Math.random()*50-25)*Math.PI/180;ball.vx=Math.cos(a)*ball.sp*serveDir;ball.vy=Math.sin(a)*ball.sp;aiErr=(Math.random()-.5)*[0,90,50,18][cfg.l]}
+function hud(){$('s1').textContent=sc[0];$('s2').textContent=sc[1]}
+function overlay(t,p,btn){const o=$('ov');if(!t){o.classList.add('hidden');return}o.classList.remove('hidden');o.innerHTML=`<div><b>${t}</b><p>${p}</p>${btn?`<button class="btn primary big" type="button">${btn}</button>`:''}</div>`;const b=o.querySelector('button');if(b)b.onclick=e=>{e.stopPropagation();go()}}
+$('ov').addEventListener('click',()=>{if(state!=='run')go()});
+async function go(){if(state==='paused'){overlay();state='run';$('pause').textContent='Pausa';lastT=performance.now();raf=requestAnimationFrame(tick);return}if(state!=='idle')return;state='count';
+ for(const k of ['3','2','1']){overlay(k,'');S.sound('tick');await S.wait(380);if(state!=='count')return}overlay();state='run';serve();lastT=performance.now();raf=requestAnimationFrame(tick)}
+function pause(){if(state==='run'){state='paused';cancelAnimationFrame(raf);overlay('En pausa','','Seguir');$('pause').textContent='Seguir'}else if(state==='paused')go()}
+function tick(t){if(state!=='run')return;const dt=Math.min(40,t-lastT)/16.67;lastT=t;
+ const kv=9*dt;if(keys.w)p1.t-=kv;if(keys.s)p1.t+=kv;if(cfg.r==='2p'){if(keys.u)p2.t-=kv;if(keys.d)p2.t+=kv}else{if(keys.u)p1.t-=kv;if(keys.d)p1.t+=kv}
+ for(const p of [p1,p2]){p.t=Math.max(PH/2,Math.min(Wd-PH/2,p.t))}
+ p1.y+=(p1.t-p1.y)*Math.min(1,.5*dt);if(cfg.r==='2p')p2.y+=(p2.t-p2.y)*Math.min(1,.5*dt);else ai(dt);
+ const steps=Math.ceil(ball.sp*dt/6);for(let i=0;i<steps;i++)if(phys(dt/steps))break;
+ trail.push([ball.x,ball.y]);if(trail.length>10)trail.shift();draw();if(state==='run')raf=requestAnimationFrame(tick)}
+function ai(dt){const maxV=[0,4.2,6.4,9][cfg.l]*dt;let target=Wd/2;
+ if(ball.vx>0){let x=ball.x,y=ball.y,vx=ball.vx,vy=ball.vy,n=0;while(x<L-40&&n++<400){x+=vx;y+=vy;if(y<BR||y>Wd-BR)vy=-vy}target=y+aiErr;if(cfg.l===1&&ball.x<L*.45)target=Wd/2+(ball.y-Wd/2)*.4}
+ const d=target-p2.y;p2.y+=Math.max(-maxV,Math.min(maxV,d));p2.y=Math.max(PH/2,Math.min(Wd-PH/2,p2.y))}
+function phys(dt){ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;
+ if(ball.y<BR){ball.y=BR;ball.vy=Math.abs(ball.vy);S.sound('tick')}if(ball.y>Wd-BR){ball.y=Wd-BR;ball.vy=-Math.abs(ball.vy);S.sound('tick')}
+ const hitP=(p,x,dir)=>{if(Math.abs(ball.y-p.y)<=PH/2+BR&&(dir<0?ball.x-BR<=x+PW&&ball.x>x:ball.x+BR>=x&&ball.x<x+PW)){const off=(ball.y-p.y)/(PH/2);ball.sp=Math.min(ball.sp+.45,17);const a=Math.max(-1,Math.min(1,off))*55*Math.PI/180;ball.vx=Math.cos(a)*ball.sp*-dir;ball.vy=Math.sin(a)*ball.sp;ball.x=dir<0?x+PW+BR:x-BR;S.sound('move');S.vibrate(8);if(dir>0)aiErr=0;else aiErr=(Math.random()-.5)*[0,110,60,22][cfg.l];return true}return false};
+ if(ball.vx<0)hitP(p1,24,-1);else hitP(p2,L-24-PW,1);
+ if(ball.x<-20||ball.x>L+20){const w=ball.x<0?1:0;sc[w]++;hud();serveDir=w===0?1:-1;S.sound(cfg.r==='cpu'?(w===0?'eat':'error'):'eat');
+  if(sc[w]>=cfg.p){end(w);return true}newBall(false);state='idle';cancelAnimationFrame(raf);draw();setTimeout(()=>{if(state==='idle'){state='run';serve();lastT=performance.now();raf=requestAnimationFrame(tick)}},800);return true}return false}
+function end(w){state='over';cancelAnimationFrame(raf);draw();const res=cfg.r==='cpu'?(w===0?'win':'loss'):'win';if(cfg.r==='cpu')S.stat('pong',res);
+ S.result({title:cfg.r==='cpu'?(w===0?'¡Has ganado!':'Gana la máquina'):`¡Gana ${w===0?'el jugador 1':'el jugador 2'}!`,big:`${sc[0]} – ${sc[1]}`,win:res==='win',lose:res==='loss',again:()=>reset(),menu:()=>$('opts').click()})}
+function tf(){if(portrait)ctx.setTransform(0,-K*dpr,K*dpr,0,0,K*L*dpr);else ctx.setTransform(K*dpr,0,0,K*dpr,0,0)}
+function draw(){if(!p1)return;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#0b1220';ctx.fillRect(0,0,cv.width,cv.height);tf();
+ ctx.fillStyle='#0f2a3a';ctx.fillRect(0,0,L,Wd);ctx.strokeStyle='#ffffff30';ctx.lineWidth=4;ctx.setLineDash([16,14]);ctx.beginPath();ctx.moveTo(L/2,0);ctx.lineTo(L/2,Wd);ctx.stroke();ctx.setLineDash([]);
+ ctx.strokeStyle='#ffffff18';ctx.beginPath();ctx.arc(L/2,Wd/2,70,0,7);ctx.stroke();
+ const pad=(x,y,c)=>{ctx.fillStyle=c;ctx.shadowColor=c;ctx.shadowBlur=16;ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y-PH/2,PW,PH,7):ctx.rect(x,y-PH/2,PW,PH);ctx.fill();ctx.shadowBlur=0};
+ pad(24,p1.y,'#2dd4bf');pad(L-24-PW,p2.y,'#fb7185');
+ trail.forEach(([x,y],i)=>{ctx.globalAlpha=i/trail.length*.35;ctx.fillStyle='#fde68a';ctx.beginPath();ctx.arc(x,y,BR*(i/trail.length),0,7);ctx.fill()});ctx.globalAlpha=1;
+ ctx.fillStyle='#fbbf24';ctx.shadowColor='#fbbf24';ctx.shadowBlur=18;ctx.beginPath();ctx.arc(ball.x,ball.y,BR,0,7);ctx.fill();ctx.shadowBlur=0}
+const keys={w:false,s:false,u:false,d:false};
+const KM={w:'w',W:'w',s:'s',S:'s',ArrowUp:'u',ArrowDown:'d'};
+document.addEventListener('keydown',e=>{if($('play').classList.contains('hidden')||document.querySelector('.modal'))return;const k=KM[e.key];if(k){e.preventDefault();keys[k]=true}else if(e.key===' '){e.preventDefault();if(state==='run')pause();else go()}else if(e.key==='p'||e.key==='P')pause()});
+document.addEventListener('keyup',e=>{const k=KM[e.key];if(k)keys[k]=false});
+function pointer(e){const r=cv.getBoundingClientRect();const sx=(e.clientX-r.left)/K,sy=(e.clientY-r.top)/K;let lx,ly;if(portrait){ly=sx;lx=L-sy}else{lx=sx;ly=sy}
+ if(lx<L/2||cfg.r==='cpu')p1.t=ly;else p2.t=ly}
+$('st').addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&e.buttons===0&&cfg.r==='2p')return;if(state==='run'||state==='count')pointer(e)});
+$('st').addEventListener('pointerdown',e=>{if(state==='run')pointer(e)});
+}
+</script>
+</body>
+</html>

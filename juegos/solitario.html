@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Solitario · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Solitario Klondike con baraja francesa sobre tapete verde: ordena las cartas por palos del as al rey. Robo de 1 o 3 cartas, arrastrar y soltar o tocar para mover automáticamente, deshacer ilimitado, puntuación, cronómetro y terminado automático.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.felt{position:relative;width:min(98vw,900px);background:radial-gradient(ellipse at 50% 30%,#16a34a,#14532d 75%);border-radius:24px;box-shadow:inset 0 0 0 5px #0f3d22,var(--shadow);touch-action:none;user-select:none;-webkit-user-select:none}
+.cd{position:absolute;width:var(--cw);height:calc(var(--cw)*1.5);transition:left .18s ease,top .18s ease;will-change:left,top}
+.cd svg,.slot svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 1.5px #0006)}
+.cd.drag{transition:none;filter:drop-shadow(0 10px 14px #0008)}
+.cd.shake{animation:sh .3s}
+@keyframes sh{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.slot{position:absolute;width:var(--cw);height:calc(var(--cw)*1.5)}
+.slot.stock{cursor:pointer}
+.hint{color:#dcfce7;font:600 13px var(--fb);text-align:center;margin-top:4px}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Robar del mazo</label><div id="sDraw"></div></div>
+  <p id="recs" style="margin:0;color:var(--muted);font-size:14px"></p>
+  <button class="btn primary big" id="go" type="button">Repartir</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip">Puntos <b id="score">0</b></span><span class="chip">Movimientos <b id="moves">0</b></span><span class="chip">Tiempo <b id="time">0:00</b></span></div>
+  <div class="felt" id="felt"></div>
+  <div class="actions"><button class="btn" id="undo" type="button"></button><button class="btn primary hidden" id="auto" type="button">Terminar automáticamente</button><button class="btn" id="again" type="button">Nueva partida</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/cartas.js"></script>
+<script>
+{
+const S=Salon,C=Cartas,$=id=>document.getElementById(id);
+S.init({id:'solitario',title:'Solitario',steps:[
+ ['El objetivo','Llevar las 52 cartas a los 4 montones de arriba a la derecha (uno por palo), en orden: as, 2, 3… hasta el rey.'],
+ ['Las 7 columnas','Abajo hay 7 columnas. Puedes poner una carta encima de otra si es un número menor y de color contrario (por ejemplo, un 6 rojo sobre un 7 negro). Puedes mover grupos de cartas ordenadas. En una columna vacía solo puede ir un rey.'],
+ ['El mazo','Toca el mazo (arriba a la izquierda) para sacar 1 o 3 cartas, según hayas elegido. Solo puedes usar la de encima. Cuando se acaba, tócalo otra vez para darle la vuelta.'],
+ ['Cómo mover','Arrastra la carta (o el grupo) hasta su destino. O simplemente tócala: se moverá sola al mejor sitio posible (primero a los montones de arriba). Las cartas boca abajo se giran solas cuando quedan libres.'],
+ ['Ayudas','«Deshacer» vuelve atrás tantas jugadas como quieras. Cuando todas las cartas están boca arriba, aparece «Terminar automáticamente».'],
+ ['Puntos','+10 por cada carta a los montones, +5 por cartas del mazo a las columnas y por cada carta que se destapa, −15 si bajas una carta de los montones. Se guarda tu mejor tiempo.']]});
+$('undo').innerHTML=S.IC.undo+'Deshacer';
+const pref=S.store.get('sol',{d:'1'});const recTxt=()=>{const r=S.getRecord('solitario-'+sDraw.get());$('recs').textContent=r!=null?`Tu mejor tiempo robando ${sDraw.get()}: ${S.fmtTime(r)}`:''};
+const sDraw=S.seg($('sDraw'),[{v:'1',l:'De 1 en 1',s:'más fácil'},{v:'3',l:'De 3 en 3',s:'clásico, más difícil'}],pref.d,recTxt);recTxt();
+const red=s=>s==='h'||s==='d';
+let draw,cards,stock,waste,found,tab,score,moves,t0,timer,hist,els={},L={},won=false,busy=false;
+const felt=$('felt');
+$('go').onclick=()=>{draw=+sDraw.get();S.store.set('sol',{d:String(draw)});$('setup').classList.add('hidden');$('play').classList.remove('hidden');deal()};
+$('opts').onclick=()=>{clearInterval(timer);recTxt();$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('again').onclick=()=>deal();
+$('undo').onclick=()=>{if(busy||!hist.length)return;const h=hist.pop();restore(h);S.sound('flip');layout()};
+$('auto').onclick=()=>autoFinish();
+function deal(){clearInterval(timer);cards=S.shuffle(C.francesa()).map((c,i)=>({...c,id:i,up:false}));tab=[[],[],[],[],[],[],[]];let k=0;
+ for(let c=0;c<7;c++)for(let r=0;r<=c;r++){const x=cards[k++];x.up=r===c;tab[c].push(x)}stock=cards.slice(k);waste=[];found=[[],[],[],[]];score=0;moves=0;t0=0;hist=[];won=false;busy=false;
+ felt.innerHTML='';els={};for(const c of cards){const e=document.createElement('div');e.className='cd';e.dataset.id=c.id;felt.appendChild(e);els[c.id]=e}
+ $('time').textContent='0:00';layout(true)}
+const startClock=()=>{if(!t0){t0=Date.now();timer=setInterval(()=>$('time').textContent=S.fmtTime((Date.now()-t0)/1000),500)}};
+function snap(){return {stock:stock.map(c=>[c.id,c.up]),waste:waste.map(c=>[c.id,c.up]),found:found.map(f=>f.map(c=>[c.id,c.up])),tab:tab.map(t=>t.map(c=>[c.id,c.up])),score,moves}}
+function restore(h){const g=([id,up])=>{const c=cards[id];c.up=up;return c};stock=h.stock.map(g);waste=h.waste.map(g);found=h.found.map(f=>f.map(g));tab=h.tab.map(t=>t.map(g));score=h.score;moves=h.moves}
+function geom(){const W=felt.clientWidth,gap=Math.max(6,W*.018);const cw=Math.min(96,(W-gap*8)/7);felt.style.setProperty('--cw',cw+'px');const ch=cw*1.5;
+ const X=i=>gap+i*(cw+gap);const ty=gap*2+ch;const availH=Math.max(innerHeight-260,ch*4)-ty;return {W,gap,cw,ch,X,ty,availH}}
+function layout(fresh){const G=geom();L=G;let maxBottom=G.ty+G.ch;
+ felt.querySelectorAll('.slot').forEach(e=>e.remove());
+ const slot=(x,y,html,cls)=>{const d=document.createElement('div');d.className='slot '+(cls||'');d.style.left=x+'px';d.style.top=y+'px';d.innerHTML=html;felt.appendChild(d);return d};
+ const st=slot(G.X(0),G.gap,C.empty(stock.length?'':'↻'),'stock');st.onclick=clickStock;
+ for(let f=0;f<4;f++)slot(G.X(3+f),G.gap,C.empty('A'));for(let c=0;c<7;c++)slot(G.X(c),G.ty,C.empty('R'));
+ const put=(c,x,y,z)=>{const e=els[c.id];e.style.left=x+'px';e.style.top=y+'px';e.style.zIndex=z;const face=c.up?'u':'d';if(e.dataset.f!==face){e.dataset.f=face;e.innerHTML=c.up?C.fr(c.r,c.s):C.back()}e.setAttribute('aria-label',c.up?C.frName(c.r,c.s):'Carta boca abajo')};
+ stock.forEach((c,i)=>put(c,G.X(0),G.gap,1+i));
+ const wshow=draw===3?3:1;waste.forEach((c,i)=>{const k=Math.max(0,i-(waste.length-wshow));put(c,G.X(1)+(i>=waste.length-wshow?k*G.cw*.28:0),G.gap,1+i)});
+ found.forEach((f,j)=>f.forEach((c,i)=>put(c,G.X(3+j),G.gap,1+i)));
+ tab.forEach((col,ci)=>{const nd=col.filter(c=>!c.up).length,nu=col.length-nd;let dO=G.ch*.12,uO=G.ch*.27;const need=nd*dO+Math.max(0,nu-1)*uO;if(need>G.availH-G.ch&&need>0){const k=Math.max(.35,(G.availH-G.ch)/need);dO*=k;uO*=k}
+  let y=G.ty;col.forEach((c,i)=>{put(c,G.X(ci),y,10+i);y+=c.up?uO:dO});maxBottom=Math.max(maxBottom,y+G.ch)});
+ felt.style.height=Math.max(maxBottom+G.gap*2,G.ty+G.ch*3)+'px';
+ $('score').textContent=score;$('moves').textContent=moves;$('undo').disabled=!hist.length;
+ const canAuto=!stock.length&&!waste.length&&tab.every(c=>c.every(x=>x.up))&&!won;$('auto').classList.toggle('hidden',!canAuto)}
+function clickStock(){if(busy||won)return;startClock();hist.push(snap());
+ if(stock.length){for(let i=0;i<draw&&stock.length;i++){const c=stock.pop();c.up=true;waste.push(c)}S.sound('flip')}
+ else if(waste.length){while(waste.length){const c=waste.pop();c.up=false;stock.push(c)}S.sound('drop')}else{hist.pop();return}moves++;layout()}
+const canFound=(c,j)=>{const f=found[j];return f.length?f[f.length-1].s===c.s&&f[f.length-1].r===c.r-1:c.r===1};
+const canTab=(c,ci)=>{const col=tab[ci];if(!col.length)return c.r===13;const t=col[col.length-1];return t.up&&red(t.s)!==red(c.s)&&t.r===c.r+1};
+function locate(id){const c=cards[id];let i;if((i=waste.indexOf(c))>=0)return {p:'w',i,top:i===waste.length-1};for(let j=0;j<4;j++)if((i=found[j].indexOf(c))>=0)return {p:'f',j,i,top:i===found[j].length-1};for(let j=0;j<7;j++)if((i=tab[j].indexOf(c))>=0)return {p:'t',j,i,top:i===tab[j].length-1};if(stock.includes(c))return {p:'s'};return null}
+function groupOf(loc){if(loc.p==='t')return tab[loc.j].slice(loc.i);if(loc.p==='w')return [waste[waste.length-1]];if(loc.p==='f')return [found[loc.j][found[loc.j].length-1]];return []}
+function doMove(loc,dest){const grp=groupOf(loc);hist.push(snap());
+ if(loc.p==='t')tab[loc.j].splice(loc.i);else if(loc.p==='w')waste.pop();else found[loc.j].pop();
+ if(dest.p==='f'){found[dest.j].push(grp[0]);score+=loc.p==='f'?0:10;S.sound('pop')}else{tab[dest.j].push(...grp);if(loc.p==='w')score+=5;if(loc.p==='f')score=Math.max(0,score-15);S.sound('move')}
+ if(loc.p==='t'){const col=tab[loc.j];if(col.length&&!col[col.length-1].up){col[col.length-1].up=true;score+=5;setTimeout(()=>S.sound('flip'),120)}}
+ moves++;startClock();layout();checkWin()}
+function bestDest(loc){const grp=groupOf(loc);if(!grp.length)return null;const c=grp[0];
+ if(grp.length===1&&loc.p!=='f'){for(let j=0;j<4;j++)if(canFound(c,j))return {p:'f',j}}
+ const cand=[];for(let j=0;j<7;j++){if(loc.p==='t'&&loc.j===j)continue;if(canTab(c,j))cand.push(j)}
+ cand.sort((a,b)=>(tab[a].length?0:1)-(tab[b].length?0:1));if(cand.length){if(!tab[cand[0]].length&&loc.p==='t'&&loc.i===0)return null;return {p:'t',j:cand[0]}}return null}
+/* ---------- arrastrar y tocar ---------- */
+let drag=null;
+felt.addEventListener('pointerdown',e=>{if(busy||won)return;const el=e.target.closest('.cd');if(!el)return;const id=+el.dataset.id,loc=locate(id);if(!loc)return;
+ if(loc.p==='s'){clickStock();return}if(!cards[id].up)return;if((loc.p==='w'||loc.p==='f')&&!loc.top)return;
+ const grp=groupOf(loc);if(loc.p==='t'){for(let k=1;k<grp.length;k++){const a=grp[k-1],b=grp[k];if(!(red(a.s)!==red(b.s)&&a.r===b.r+1)){S.sound('error');return}}}
+ felt.setPointerCapture(e.pointerId);drag={loc,grp,x:e.clientX,y:e.clientY,moved:false,orig:grp.map(c=>({l:parseFloat(els[c.id].style.left),t:parseFloat(els[c.id].style.top)}))}});
+felt.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<7)return;
+ if(!drag.moved){drag.moved=true;drag.grp.forEach((c,k)=>{const el=els[c.id];el.classList.add('drag');el.style.zIndex=500+k})}
+ drag.grp.forEach((c,k)=>{const el=els[c.id];el.style.left=drag.orig[k].l+dx+'px';el.style.top=drag.orig[k].t+dy+'px'})});
+felt.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;d.grp.forEach(c=>els[c.id].classList.remove('drag'));
+ if(!d.moved){const dest=bestDest(d.loc);if(dest)doMove(d.loc,dest);else{S.sound('error');d.grp.forEach(c=>{const el=els[c.id];el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake')})}return}
+ const r=felt.getBoundingClientRect();const cx=parseFloat(els[d.grp[0].id].style.left)+L.cw/2,cy=parseFloat(els[d.grp[0].id].style.top)+L.ch/2;let dest=null;
+ if(cy<L.ty){for(let j=0;j<4;j++){const x=L.X(3+j);if(cx>x-L.gap&&cx<x+L.cw+L.gap&&d.grp.length===1&&canFound(d.grp[0],j))dest={p:'f',j}}}
+ else{for(let j=0;j<7;j++){const x=L.X(j);if(cx>x-L.gap/2&&cx<x+L.cw+L.gap/2&&!(d.loc.p==='t'&&d.loc.j===j)&&canTab(d.grp[0],j))dest={p:'t',j}}}
+ if(dest)doMove(d.loc,dest);else{S.sound('error');layout()}});
+felt.addEventListener('pointercancel',()=>{if(drag){drag=null;layout()}});
+async function autoFinish(){busy=true;$('auto').classList.add('hidden');let moved=true;while(moved){moved=false;for(let j=0;j<7;j++){const col=tab[j];if(!col.length)continue;const c=col[col.length-1];for(let f=0;f<4;f++)if(canFound(c,f)){col.pop();found[f].push(c);score+=10;moves++;S.sound('pop');layout();await S.wait(90);moved=true;break}}}busy=false;checkWin()}
+function checkWin(){if(won||found.some(f=>f.length<13))return;won=true;clearInterval(timer);const t=Math.round((Date.now()-t0)/1000);const rec=S.record('solitario-'+draw,t,'low');S.stat('solitario','win');
+ setTimeout(()=>S.result({title:'¡Solitario completado!',big:S.fmtTime(t),sub:`${score} puntos · ${moves} movimientos · `+(rec.isNew?'¡nuevo récord!':'récord: '+S.fmtTime(rec.best)),win:true,again:deal,menu:()=>$('opts').click()}),400)}
+addEventListener('resize',()=>{if(cards&&!$('play').classList.contains('hidden'))layout()});
+}
+</script>
+</body>
+</html>

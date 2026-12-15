@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Chinchón · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Chinchón con baraja española contra una o dos máquinas: forma tríos, cuartetos y escaleras del mismo palo, cierra cuando te sobren pocos puntos, menos diez al cerrar sin sobrantes y chinchón con siete cartas seguidas. Se eliminan los jugadores que pasan de 100 puntos.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.tbl{width:min(98vw,820px);background:radial-gradient(ellipse at 50% 40%,#15803d,#14532d 80%);border-radius:28px;padding:14px;display:grid;gap:12px;box-shadow:inset 0 0 0 6px #713f12,var(--shadow);color:#ecfdf5;--cw:min(12.2vw,80px)}
+.opp{display:flex;justify-content:center;gap:24px;flex-wrap:wrap}
+.op{display:grid;justify-items:center;gap:4px;font:600 13px var(--fb)}
+.op.on b{color:#fde68a}
+.op .bk{display:flex}
+.op .bk div{width:calc(var(--cw)*.5);margin-left:calc(var(--cw)*-.32)}
+.op .bk div:first-child{margin-left:0}
+.op svg{width:100%;display:block}
+.mid{display:flex;justify-content:center;gap:18px;align-items:flex-end}
+.pile{width:var(--cw);display:grid;gap:4px;justify-items:center;font:600 12px var(--fb);cursor:default}
+.pile.ok{cursor:pointer}
+.pile.ok svg{box-shadow:0 0 0 3px #fde68a;border-radius:7px}
+.pile svg{width:100%;display:block;filter:drop-shadow(0 3px 5px #0006)}
+.hand{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 2px;padding-top:12px}
+.hc{width:var(--cw);flex:none;position:relative;transition:transform .15s;cursor:default}
+.hc svg{width:100%;display:block;filter:drop-shadow(0 3px 4px #0006)}
+.hc.ok{cursor:pointer}
+.hc.ok:hover{transform:translateY(-8px)}
+.hc .g{position:absolute;left:8%;right:8%;bottom:-7px;height:5px;border-radius:3px}
+.hc.new svg{box-shadow:0 0 0 3px #38bdf8;border-radius:7px}
+.info{text-align:center;font:600 14px var(--fb)}
+.close-on .hc.ok svg{box-shadow:0 0 0 3px #f43f5e;border-radius:7px}
+.reveal{display:grid;gap:10px;margin-top:8px}
+.reveal div{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.reveal svg{width:38px}
+.reveal b{width:100%;font:600 14px var(--fb)}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Rivales</label><div id="sN"></div></div>
+  <div class="row"><label class="t">Nivel de la máquina</label><div id="sLvl"></div></div>
+  <div class="actions" style="justify-content:flex-start"><button class="btn primary big" id="go" type="button">Contra la máquina</button><button class="btn big" id="goOn" type="button">Jugar en línea</button></div>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud" id="score"></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="tbl" id="tbl">
+   <div class="opp" id="opp"></div>
+   <div class="mid"><div class="pile" id="deck"></div><div class="pile" id="disc"></div></div>
+   <div class="hand" id="hand"></div>
+   <div class="info" id="info"></div>
+  </div>
+  <div class="actions"><button class="btn" id="closeB" type="button" disabled>Cerrar</button><button class="btn" id="opts" type="button">Abandonar y cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/cartas.js"></script>
+<script src="../assets/online.js"></script>
+<script>
+{
+const S=Salon,C=Cartas,$=id=>document.getElementById(id);
+S.init({id:'chinchon',title:'Chinchón',steps:[
+ ['El objetivo','Juntar tus 7 cartas en combinaciones para que te sobren los menos puntos posibles. Combinaciones: trío o cuarteto (3 o 4 cartas del mismo número) y escalera (3 o más cartas seguidas del mismo palo; tras el 7 va la sota).'],
+ ['Tu turno','Primero roba: toca el mazo (carta desconocida) o el descarte (la carta boca arriba). Después tira una carta tocándola. Tus combinaciones se marcan con una raya de color debajo.'],
+ ['Cerrar','Si después de robar te sobran 3 puntos o menos, pulsa «Cerrar» y toca la carta que quieras tirar boca abajo. Así acaba la ronda. Si cierras sin que te sobre nada, te restas 10 puntos.'],
+ ['Puntos','Al cerrar, cada jugador suma los puntos de sus cartas sueltas (del 1 al 7, lo que marcan; las figuras, 10). Antes, los rivales pueden «colgar» cartas en las combinaciones de quien cierra.'],
+ ['Chinchón','Si consigues una escalera de 7 cartas del mismo palo, ¡chinchón!: ganas la partida al momento.'],
+ ['Eliminación','Quien pasa de 100 puntos queda eliminado. Gana el último que quede.']]});
+const IDX={1:0,2:1,3:2,4:3,5:4,6:5,7:6,10:7,11:8,12:9};const pv=c=>c.r>=10?10:c.r;
+/* ---------- combinaciones ---------- */
+function melds(h){const out=[];const byR={};h.forEach((c,i)=>(byR[c.r]=byR[c.r]||[]).push(i));
+ for(const r in byR){const a=byR[r];if(a.length>=3){if(a.length===3)out.push(a);else{out.push(a);for(let k=0;k<4;k++)out.push(a.filter((_,j)=>j!==k))}}}
+ for(const s of 'oceb'){const a=h.map((c,i)=>[IDX[c.r],i,c]).filter(x=>x[2].s===s).sort((x,y)=>x[0]-y[0]);for(let i=0;i<a.length;i++){let run=[a[i][1]];for(let j=i+1;j<a.length;j++){if(a[j][0]===a[j-1][0]+1){run=[...run,a[j][1]];if(run.length>=3)out.push(run.slice())}else break}}}
+ return out}
+function best(h){const ms=melds(h);let bd=h.reduce((a,c)=>a+pv(c),0),bm=[];
+ const rec=(k,used,chosen,dead)=>{if(dead<bd){bd=dead;bm=chosen.slice()}for(let i=k;i<ms.length;i++){const m=ms[i];if(m.some(x=>used.has(x)))continue;m.forEach(x=>used.add(x));chosen.push(m);rec(i+1,used,chosen,dead-m.reduce((a,x)=>a+pv(h[x]),0));chosen.pop();m.forEach(x=>used.delete(x))}};
+ rec(0,new Set(),[],bd);return {dead:bd,melds:bm}}
+const isChinchon=h=>h.length===7&&h.every(c=>c.s===h[0].s)&&h.map(c=>IDX[c.r]).sort((x,y)=>x-y).every((v,k,ix)=>k===0||v===ix[k-1]+1);
+function bestDiscard(h){let bv=1e9,bi=0;h.forEach((c,i)=>{const rest=h.filter((_,j)=>j!==i);const d=best(rest).dead;const v=d*10-pv(c);if(v<bv){bv=v;bi=i}});return {i:bi,dead:best(h.filter((_,j)=>j!==bi)).dead}}
+/* ---------- partida ---------- */
+const pref=S.store.get('chin',{n:'1',l:'2'});
+const sN=S.seg($('sN'),[{v:'1',l:'1 máquina'},{v:'2',l:'2 máquinas'}],pref.n);
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);
+let cfg,pl,deck,disc,turn,phase,dealer=0,closeMode=false,busy=false,justDrew=null,over=false,ON=false,MY=0,NP=2,Q=[];
+const L=seat=>(seat-MY+NP)%NP,seatOf=k=>pl[k].seat??k;
+const isHost=()=>Online.room&&Online.room.data&&Online.room.data.host===Online.uid;
+const OL={game:'chinchon',min:2,max:3,onStart:info=>{ON=true;MY=info.seat;Online.onState(m=>{if(m.t==='deal'){document.querySelectorAll('.modal').forEach(e=>e.remove());if(m.reset||!pl)startOn(m.n);deal(m);return}Q.push(m);pumpC()});
+ $('setup').classList.add('hidden');$('play').classList.remove('hidden');if(info.host){startOn(info.n);deal()}else $('status').textContent='Esperando el reparto…'}};
+function startOn(n){NP=n;cfg={n:n-1,l:2};pl=Array.from({length:n},(_,k)=>{const seat=(k+MY)%n;return {n:k===0?'Tú':Online.nameOf(seat),seat,h:[],sc:0,out:false,remote:k!==0}});dealer=L(0);over=false}
+function pumpC(){if(busy||!Q.length||!pl||over||!pl[turn]||!pl[turn].remote)return;const e=Q[0];
+ if(e.t==='d'&&phase==='draw'){Q.shift();drawFrom(turn,e.src);phase='discard';render();setTimeout(pumpC,450);return}
+ if(e.t==='x'&&phase==='discard'){Q.shift();const h=pl[turn].h;const k=h.findIndex(c=>c.r===e.c.r&&c.s===e.c.s);const c=h.splice(k<0?0:k,1)[0];if(isChinchon(h))return chinchon(turn);if(e.close)return closeRound(turn,c);disc.push(c);S.sound('drop');nextTurn()}}
+Online.autoJoin(OL);
+$('goOn').onclick=()=>Online.open(OL);
+$('go').onclick=()=>{cfg={n:+sN.get(),l:+sLvl.get()};S.store.set('chin',{n:String(cfg.n),l:String(cfg.l)});pl=[{n:'Tú',h:[],sc:0,out:false}];for(let i=1;i<=cfg.n;i++)pl.push({n:cfg.n===1?'Máquina':'Máquina '+i,h:[],sc:0,out:false,ai:true});dealer=0;over=false;$('setup').classList.add('hidden');$('play').classList.remove('hidden');deal()};
+$('opts').onclick=()=>{over=true;if(ON){Online.leave();ON=false}$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+const alive=()=>pl.map((p,i)=>i).filter(i=>!pl[i].out);
+function deal(g){deck=g&&g.deck?g.deck.map(c=>({r:c.r,s:c.s})):S.shuffle(C.baraja());const full=deck.map(c=>({r:c.r,s:c.s}));if(g&&g.deck)dealer=L(g.dealer);pl.forEach(p=>p.h=[]);const al=alive();const bySeat=al.slice().sort((a,b)=>seatOf(a)-seatOf(b));for(let k=0;k<7;k++)bySeat.forEach(i=>pl[i].h.push(deck.pop()));disc=[deck.pop()];Q=g&&g.deck?Q:[];
+ if(ON&&!(g&&g.deck))Online.send({t:'deal',deck:full,dealer:seatOf(dealer),n:NP,reset:!!(g&&g.reset)});const idx=al.indexOf(dealer);turn=al[(idx+1)%al.length];phase='draw';closeMode=false;justDrew=null;busy=false;sortHand();render();step()}
+function sortHand(){const h=pl[0].h;const b=best(h);const order=[];b.melds.forEach(m=>m.forEach(i=>order.push(h[i])));h.filter((_,i)=>!b.melds.some(m=>m.includes(i))).sort((x,y)=>'oceb'.indexOf(x.s)-'oceb'.indexOf(y.s)||IDX[x.r]-IDX[y.r]).forEach(c=>order.push(c));pl[0].h=order}
+function drawFrom(p,src){if(!deck.length){const top=disc.pop();deck=disc.reverse();disc=[top];S.toast('Se baraja el descarte',900)}const c=src==='disc'?disc.pop():deck.pop();pl[p].h.push(c);S.sound('flip');return c}
+function step(){if(over)return;render();const p=pl[turn];
+ if(p.remote){$('status').textContent=`Juega ${p.n}…`;setTimeout(pumpC,50);return}
+ if(!p.ai){$('status').textContent=phase==='draw'?'Roba: toca el mazo o el descarte':closeMode?'Toca la carta con la que cierras':'Tira una carta (o cierra si puedes)';return}
+ $('status').textContent=`Juega ${p.n.toLowerCase()}…`;busy=true;setTimeout(()=>aiTurn(turn),800)}
+function aiTurn(i){const p=pl[i];const top=disc[disc.length-1];
+ let take=false;if(cfg.l===1)take=Math.random()<.25;else{const withTop=bestDiscard(p.h.concat([top])).dead;const cur=best(p.h).dead;take=withTop<cur-(cfg.l===3?1:3)||withTop<=3&&cur>3}
+ drawFrom(i,take?'disc':'deck');render();
+ setTimeout(()=>{let bd=cfg.l===1&&Math.random()<.4?{i:Math.random()*p.h.length|0}:bestDiscard(p.h);const rest=p.h.filter((_,j)=>j!==bd.i);const dead=best(rest).dead;
+  if(isChinchon(rest)){p.h=rest;busy=false;return chinchon(i)}
+  const thr=cfg.l===1?1:cfg.l===2?3:(dead===0?0:3);if(dead<=thr&&(cfg.l<3||dead===0||deck.length<12||Math.random()<.7)){const c=p.h.splice(bd.i,1)[0];busy=false;return closeRound(i,c)}
+  disc.push(p.h.splice(bd.i,1)[0]);S.sound('drop');busy=false;nextTurn()},700)}
+function nextTurn(){const al=alive();turn=al[(al.indexOf(turn)+1)%al.length];phase='draw';closeMode=false;justDrew=null;step()}
+function canClose(){if(phase!=='discard'||turn!==0)return false;const h=pl[0].h;return h.some((_,i)=>best(h.filter((_,j)=>j!==i)).dead<=3)}
+$('deck').onclick=()=>{if(busy||turn!==0||phase!=='draw')return;if(ON)Online.send({t:'d',src:'deck'});justDrew=drawFrom(0,'deck');phase='discard';sortHand();step()};
+$('disc').onclick=()=>{if(busy||turn!==0||phase!=='draw'||!disc.length)return;if(ON)Online.send({t:'d',src:'disc'});justDrew=drawFrom(0,'disc');phase='discard';sortHand();step()};
+$('closeB').onclick=()=>{if(!canClose())return;closeMode=!closeMode;S.sound('tap');render();step()};
+function discardMine(k){const h=pl[0].h;if(closeMode){const rest=h.filter((_,j)=>j!==k);if(best(rest).dead>3){S.toast('Con esa carta te sobrarían más de 3 puntos');S.sound('error');return}const c=h.splice(k,1)[0];if(ON)Online.send({t:'x',c:{r:c.r,s:c.s},close:true});if(isChinchon(h))return chinchon(0);return closeRound(0,c)}
+ const rest=h.filter((_,j)=>j!==k);if(ON)Online.send({t:'x',c:{r:h[k].r,s:h[k].s}});if(isChinchon(rest)){pl[0].h=rest;return chinchon(0)}disc.push(h.splice(k,1)[0]);S.sound('drop');sortHand();nextTurn()}
+function layOff(closerMelds,closerHand,hand){/* devuelve sobrantes tras colgar */const groups=closerMelds.map(m=>m.map(i=>closerHand[i]));let b=best(hand);let loose=hand.filter((_,i)=>!b.melds.some(m=>m.includes(i)));let changed=true;
+ while(changed){changed=false;for(const c of loose.slice()){for(const g of groups){const set=g.every(x=>x.r===g[0].r);if(set){if(c.r===g[0].r&&g.length<4){g.push(c);loose.splice(loose.indexOf(c),1);changed=true;break}}else{const ix=g.map(x=>IDX[x.r]).sort((a,b)=>a-b);if(c.s===g[0].s&&(IDX[c.r]===ix[0]-1||IDX[c.r]===ix[ix.length-1]+1)){g.push(c);loose.splice(loose.indexOf(c),1);changed=true;break}}}}}
+ return loose}
+function closeRound(i,card){disc.push(card);S.sound('win');const cl=pl[i];const cb=best(cl.h);const res=[];
+ pl.forEach((p,k)=>{if(p.out)return;let pts,loose;if(k===i){pts=cb.dead===0?-10:cb.dead;loose=cl.h.filter((_,x)=>!cb.melds.some(m=>m.includes(x)))}else{loose=layOff(cb.melds,cl.h,p.h);pts=loose.reduce((a,c)=>a+pv(c),0)}p.sc+=pts;res.push({k,pts,loose,melds:k===i?cb.melds.map(m=>m.map(x=>cl.h[x])):best(p.h).melds.map(m=>m.map(x=>p.h[x]))})});
+ pl.forEach(p=>{if(!p.out&&p.sc>100)p.out=true});render(true);
+ const html=`<div class="reveal">${res.map(r=>`<div><b>${pl[r.k].n}: ${r.pts>0?'+':''}${r.pts} (total ${pl[r.k].sc})${pl[r.k].out?' · eliminado':''}</b>${r.melds.map(m=>m.map(c=>C.es(c.r,c.s)).join('')+'<span style="width:10px"></span>').join('')}${r.loose.length?'<span style="opacity:.6">Sueltas:</span>'+r.loose.map(c=>C.es(c.r,c.s)).join(''):''}</div>`).join('')}</div>`;
+ const al=alive();if(al.length<=1||pl[0].out){over=true;const win=!pl[0].out;S.stat('chinchon',win?'win':'loss');if(win){S.sound('win');S.confetti()}else S.sound('lose');
+  S.modal({title:win?'¡Has ganado la partida!':'Estás eliminado',html:html+`<p class="res-sub">${win?'Los demás han pasado de 100 puntos.':'Has pasado de 100 puntos.'}</p>`,buttons:[{label:'Cambiar opciones',onClick:()=>$('opts').click()},{label:'Jugar otra vez',primary:true,onClick:()=>{if(ON){if(!isHost()){S.toast('La revancha la reparte el anfitrión');return}startOn(NP);deal({reset:true});return}$('go').click()}}],dismiss:false});return}
+ S.modal({title:`${cl.n} ${i===0?'cierras':'cierra'}${cb.dead===0?' ¡sin sobrantes (−10)!':''}`,html,buttons:[{label:'Siguiente ronda',primary:true,onClick:()=>{dealer=alive()[(alive().indexOf(dealer)+1)%alive().length]??alive()[0];if(ON&&!isHost()){S.toast('El reparto lo hace el anfitrión');return}deal()}}],dismiss:false})}
+function chinchon(i){over=true;render(true);const win=i===0;S.stat('chinchon',win?'win':'loss');S.result({title:'¡¡Chinchón!!',big:pl[i].n,sub:'Siete cartas seguidas del mismo palo: partida ganada al momento.',win,lose:!win,again:()=>{if(ON){if(!isHost()){S.toast('La revancha la reparte el anfitrión');return}startOn(NP);deal({reset:true});return}$('go').click()},menu:()=>$('opts').click()})}
+function render(showAll){const top=disc[disc.length-1];const my=turn===0&&!busy&&!over;
+ $('opp').innerHTML=pl.slice(1).map((p,k)=>`<div class="op${turn===k+1?' on':''}"><b>${p.n}${p.out?' (fuera)':''}</b><div class="bk">${p.h.map(c=>`<div>${showAll?C.es(c.r,c.s):C.back()}</div>`).join('')}</div></div>`).join('');
+ $('deck').innerHTML=`${C.back()}<span>Mazo (${deck.length})</span>`;$('deck').classList.toggle('ok',my&&phase==='draw');
+ $('disc').innerHTML=`${top?C.es(top.r,top.s):C.empty()}<span>Descarte</span>`;$('disc').classList.toggle('ok',my&&phase==='draw'&&!!top);
+ const h=pl[0].h,b=best(h);const GC=['#fbbf24','#38bdf8','#f472b6','#a3e635'];const grp=i=>b.melds.findIndex(m=>m.includes(i));
+ $('hand').innerHTML=h.map((c,i)=>{const g=grp(i);return `<div class="hc${my&&phase==='discard'?' ok':''}${c===justDrew?' new':''}" data-i="${i}" role="button" tabindex="0" aria-label="${C.esName(c.r,c.s)}">${C.es(c.r,c.s)}${g>=0?`<i class="g" style="background:${GC[g%4]}"></i>`:''}</div>`}).join('');
+ $('hand').querySelectorAll('.hc.ok').forEach(e=>e.onclick=()=>discardMine(+e.dataset.i));
+ $('tbl').classList.toggle('close-on',closeMode);$('closeB').disabled=!canClose();$('closeB').textContent=closeMode?'Cancelar cierre':'Cerrar';$('closeB').classList.toggle('primary',canClose());
+ $('info').textContent=`Te sobran ${b.dead} puntos${h.length===8?' (con 8 cartas: tira una)':''}`;
+ $('score').innerHTML=pl.map((p,k)=>`<span class="chip${turn===k&&!over?' on':''}">${p.n} <b>${p.sc}</b></span>`).join('')+'<span class="chip">Límite <b>100</b></span>'}
+}
+</script>
+</body>
+</html>

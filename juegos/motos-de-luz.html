@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Motos de luz · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Motos de luz: cada moto deja tras de sí un muro de luz y gana quien no choca. Duelo contra la máquina, contra tres motos o a dos jugadores en el mismo dispositivo, a varias rondas, con controles táctiles y de teclado.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.st{position:relative;border-radius:20px;overflow:hidden;box-shadow:var(--shadow);touch-action:none}
+canvas{display:block}
+.ov{position:absolute;inset:0;display:grid;place-items:center;background:#020617cc;color:#fff;text-align:center;padding:14px}
+.ov b{display:block;font:700 36px var(--fd)}
+.ov p{margin:6px 0 12px;opacity:.85}
+.pad{display:none;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,56px);gap:8px;justify-content:center}
+.pad button{border-radius:16px;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;cursor:pointer;color:var(--ink)}
+.pad button svg{width:28px;height:28px}
+.pad button:active{background:var(--teal);color:#fff}
+@media (pointer:coarse){.pad.on{display:grid}}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Rivales</label><div id="sMode"></div></div>
+  <div class="row" id="rowLvl"><label class="t">Nivel de la máquina</label><div id="sLvl"></div></div>
+  <div class="row"><label class="t">Velocidad</label><div id="sSpd"></div></div>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud" id="hud"></div>
+  <div class="st" id="st"><canvas id="cv"></canvas><div class="ov" id="ov"></div></div>
+  <div class="pad" id="dpad">
+   <span></span><button type="button" data-d="up" aria-label="Arriba"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button><span></span>
+   <button type="button" data-d="left" aria-label="Izquierda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button><button type="button" data-d="down" aria-label="Abajo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" data-d="right" aria-label="Derecha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
+  </div>
+  <p id="help" style="color:var(--muted);font-size:13px;margin:0;text-align:center"></p>
+  <div class="actions"><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'motos-de-luz',title:'Motos de luz',steps:[
+ ['Elige rivales','Contra una moto de la máquina, contra tres a la vez o a dos jugadores en el mismo dispositivo. Gana la partida quien gana antes 3 rondas.'],
+ ['Tu moto nunca para','Avanza sola y deja detrás un muro de luz. Tú solo decides hacia dónde gira: no puede dar media vuelta.'],
+ ['Cómo girar','Teclado: flechas (jugador 1 también con WASD). Móvil: desliza el dedo hacia donde quieras ir o usa los botones.'],
+ ['A dos jugadores','Teclado: jugador 1 con WASD y jugador 2 con las flechas. En el móvil, cada uno desliza el dedo en su mitad: el jugador 1 abajo (o a la izquierda si el móvil está en horizontal) y el jugador 2 en la otra mitad.'],
+ ['No choques','Si chocas contra un muro de luz (también el tuyo) o contra el borde, quedas fuera. Gana la ronda la última moto en pie. Si caen todas a la vez, hay empate.']]});
+const N=56;const COLS=['#2dd4bf','#f43f5e','#fbbf24','#a78bfa'];
+const pref=S.store.get('tron',{m:'1',l:'2',v:'2'});
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);
+const sMode=S.seg($('sMode'),[{v:'1',l:'1 máquina'},{v:'3',l:'3 máquinas'},{v:'2p',l:'2 jugadores'}],pref.m,v=>$('rowLvl').classList.toggle('hidden',v==='2p'));
+const sSpd=S.seg($('sSpd'),[{v:'1',l:'Normal'},{v:'2',l:'Rápida'},{v:'3',l:'Muy rápida'}],pref.v);$('rowLvl').classList.toggle('hidden',pref.m==='2p');
+const D={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]},OPP={up:'down',down:'up',left:'right',right:'left'};
+const cv=$('cv'),ctx=cv.getContext('2d');let cs=8,portrait=false;
+let cfg,grid,bikes,wins,state='idle',raf,lastT,acc,stepMs;
+$('go').onclick=()=>{cfg={m:sMode.get(),l:+sLvl.get(),v:+sSpd.get()};S.store.set('tron',{m:cfg.m,l:String(cfg.l),v:String(cfg.v)});$('setup').classList.add('hidden');$('play').classList.remove('hidden');
+ const n=cfg.m==='3'?4:2;wins=Array(n).fill(0);$('dpad').classList.toggle('on',cfg.m!=='2p');fit();round()};
+$('opts').onclick=()=>{state='idle';cancelAnimationFrame(raf);$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+const name=i=>cfg.m==='2p'?'Jugador '+(i+1):i===0?'Tú':'Máquina'+(cfg.m==='3'?' '+i:'');
+function fit(){portrait=innerHeight>innerWidth;const coarse=matchMedia('(pointer:coarse)').matches&&cfg&&cfg.m!=='2p';const w=Math.min(innerWidth-24,620,innerHeight-(coarse?320:220));cs=Math.max(4,Math.floor(w/N));const dpr=devicePixelRatio||1;cv.width=N*cs*dpr;cv.height=N*cs*dpr;cv.style.width=N*cs+'px';cv.style.height=N*cs+'px';ctx.setTransform(dpr,0,0,dpr,0,0);
+ $('help').textContent=cfg.m==='2p'?(matchMedia('(pointer:coarse)').matches?(portrait?'Jugador 1: desliza en la mitad de abajo · Jugador 2: en la mitad de arriba':'Jugador 1: mitad izquierda · Jugador 2: mitad derecha'):'Jugador 1: WASD · Jugador 2: flechas'):'Gira con las flechas, deslizando el dedo o con los botones';draw()}
+addEventListener('resize',()=>{if(cfg)fit()});
+function hud(){$('hud').innerHTML=wins.map((w,i)=>`<span class="chip"><span class="dot" style="background:${COLS[i]}"></span>${name(i)} <b>${w}</b></span>`).join('')}
+function round(){grid=new Int8Array(N*N).fill(-1);const q=N/4|0,h=N/2|0;
+ const starts=cfg.m==='3'?[[q,N-q,'up'],[N-q,q,'down'],[q,q,'right'],[N-q,N-q,'left']]:[[q,h,'right'],[N-q,h,'left']];
+ bikes=starts.map(([x,y,d],i)=>({x,y,d,q:[],alive:true,ai:cfg.m!=='2p'&&i>0,c:COLS[i]}));bikes.forEach((b,i)=>grid[b.y*N+b.x]=i);
+ stepMs=[0,85,65,48][cfg.v];acc=0;hud();state='idle';draw();overlay('Ronda '+(wins.reduce((a,b)=>a+b,0)+1),'Gana quien quede en pie. ¡Primero a 3!','Empezar')}
+function overlay(t,p,btn){const o=$('ov');if(!t){o.classList.add('hidden');return}o.classList.remove('hidden');o.innerHTML=`<div><b>${t}</b><p>${p}</p>${btn?`<button class="btn primary big" type="button">${btn}</button>`:''}</div>`;const b=o.querySelector('button');if(b)b.onclick=e=>{e.stopPropagation();go()}}
+$('ov').addEventListener('click',()=>{if(state==='idle')go()});
+async function go(){if(state!=='idle')return;state='count';for(const k of ['3','2','1']){overlay(k,'');S.sound('tick');await S.wait(380);if(state!=='count')return}overlay();state='run';lastT=performance.now();raf=requestAnimationFrame(loop)}
+const free=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&grid[y*N+x]<0;
+function flood(sx,sy,limit){if(!free(sx,sy))return 0;const seen=new Uint8Array(N*N);const st=[sy*N+sx];seen[sy*N+sx]=1;let k=0;while(st.length&&k<limit){const p=st.pop();k++;const x=p%N,y=p/N|0;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(free(nx,ny)&&!seen[ny*N+nx]){seen[ny*N+nx]=1;st.push(ny*N+nx)}}}return k}
+function voronoi(me,nx,ny){const dist=bikes.map(()=>null);const others=bikes.filter((b,i)=>b.alive&&b!==me);if(!others.length)return 0;
+ const bfs=(sx,sy)=>{const d=new Int16Array(N*N).fill(-1);if(!free(sx,sy)&&!(sx===me.x&&sy===me.y))return d;const q=[sy*N+sx];d[sy*N+sx]=0;let h=0;while(h<q.length){const p=q[h++];const x=p%N,y=p/N|0;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const a=x+dx,b=y+dy;if(free(a,b)&&d[b*N+a]<0){d[b*N+a]=d[p]+1;q.push(b*N+a)}}}return d};
+ const mine=bfs(nx,ny);const th=others.map(o=>bfs(o.x,o.y));let score=0;for(let i=0;i<N*N;i++){if(mine[i]<0)continue;let better=true;for(const t of th)if(t[i]>=0&&t[i]<=mine[i]){better=false;break}if(better)score++}return score}
+function aiTurn(b){const opts=Object.keys(D).filter(d=>d!==OPP[b.d]).map(d=>({d,x:b.x+D[d][0],y:b.y+D[d][1]})).filter(o=>free(o.x,o.y));if(!opts.length)return;
+ if(cfg.l===1){const st=opts.find(o=>o.d===b.d);if(st&&Math.random()>.06&&flood(st.x,st.y,30)>=30)return;b.d=opts[Math.random()*opts.length|0].d;return}
+ let best=-1e9,bd=b.d;for(const o of opts){let s=flood(o.x,o.y,700);if(cfg.l===3&&s>120)s=s*.3+voronoi(b,o.x,o.y)*1.2;s+=o.d===b.d?3:0;s+=Math.random()*(cfg.l===2?8:2);if(s>best){best=s;bd=o.d}}b.d=bd}
+function step(){for(const b of bikes){if(!b.alive)continue;while(b.q.length){const d=b.q.shift();if(d!==OPP[b.d]&&d!==b.d){b.d=d;break}}if(b.ai)aiTurn(b)}
+ const nxt=bikes.map(b=>b.alive?[b.x+D[b.d][0],b.y+D[b.d][1]]:null);
+ bikes.forEach((b,i)=>{if(!b.alive)return;const [x,y]=nxt[i];if(!free(x,y))b.dying=true;bikes.forEach((o,j)=>{if(j!==i&&o.alive&&nxt[j]&&nxt[j][0]===x&&nxt[j][1]===y)b.dying=true})});
+ bikes.forEach((b,i)=>{if(!b.alive)return;if(b.dying){b.alive=false;b.dying=false;S.sound('boom');S.vibrate(40);b.boom=1;return}b.x=nxt[i][0];b.y=nxt[i][1];grid[b.y*N+b.x]=i});
+ const alive=bikes.filter(b=>b.alive);const humanDead=cfg.m!=='2p'&&!bikes[0].alive;
+ if(alive.length<=1||humanDead){state='end';cancelAnimationFrame(raf);draw();const w=alive.length===1?bikes.indexOf(alive[0]):humanDead&&alive.length>1?-2:-1;endRound(w)}}
+function endRound(w){if(w>=0)wins[w]++;hud();const champ=wins.findIndex(x=>x>=3);
+ if(champ>=0){const res=cfg.m==='2p'?'win':champ===0?'win':'loss';if(cfg.m!=='2p')S.stat('motos-de-luz',res);
+  setTimeout(()=>S.result({title:cfg.m==='2p'?`¡Gana el jugador ${champ+1}!`:champ===0?'¡Has ganado!':'Gana la máquina',big:wins.join(' – '),sub:'rondas ganadas',win:res==='win',lose:res==='loss',again:()=>{wins=wins.map(()=>0);round()},menu:()=>$('opts').click()}),700);return}
+ const t=w===-1?'Empate':w===-2?'Has chocado':w===0&&cfg.m!=='2p'?'¡Ronda para ti!':'Ronda para '+name(w).toLowerCase().replace('jugador','el jugador');
+ if(w===0&&cfg.m!=='2p')S.sound('win');setTimeout(()=>{round();overlay(t,'Siguiente ronda','Empezar')},800)}
+function loop(t){if(state!=='run')return;acc+=Math.min(100,t-lastT);lastT=t;while(acc>=stepMs&&state==='run'){acc-=stepMs;step()}draw();if(state==='run')raf=requestAnimationFrame(loop)}
+function draw(){if(!grid)return;const Z=N*cs;ctx.fillStyle='#020617';ctx.fillRect(0,0,Z,Z);ctx.strokeStyle='#1e293b';ctx.lineWidth=1;for(let i=0;i<=N;i+=4){ctx.beginPath();ctx.moveTo(i*cs+.5,0);ctx.lineTo(i*cs+.5,Z);ctx.moveTo(0,i*cs+.5);ctx.lineTo(Z,i*cs+.5);ctx.stroke()}
+ for(let i=0;i<N*N;i++){const o=grid[i];if(o<0)continue;const b=bikes[o];ctx.fillStyle=b.alive?b.c:b.c+'66';ctx.fillRect((i%N)*cs,(i/N|0)*cs,cs,cs)}
+ ctx.shadowBlur=14;for(const b of bikes){if(!b.alive){if(b.boom>0){ctx.strokeStyle=b.c;ctx.lineWidth=2;ctx.beginPath();ctx.arc(b.x*cs+cs/2,b.y*cs+cs/2,cs*3*(1.4-b.boom),0,7);ctx.stroke();b.boom-=.08}continue}ctx.shadowColor=b.c;ctx.fillStyle='#fff';ctx.fillRect(b.x*cs-1,b.y*cs-1,cs+2,cs+2)}ctx.shadowBlur=0}
+const turn=(i,d)=>{if(state==='idle'){go();return}const b=bikes&&bikes[i];if(!b||!b.alive||b.ai)return;const last=b.q.length?b.q[b.q.length-1]:b.d;if(d!==last&&d!==OPP[last]&&b.q.length<3)b.q.push(d)};
+document.addEventListener('keydown',e=>{if($('play').classList.contains('hidden')||document.querySelector('.modal'))return;const k=e.key;
+ const a={w:'up',s:'down',a:'left',d:'right',W:'up',S:'down',A:'left',D:'right'}[k],b={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[k];
+ if(a){e.preventDefault();turn(0,a)}else if(b){e.preventDefault();turn(cfg.m==='2p'?1:0,b)}else if(k===' '&&state==='idle'){e.preventDefault();go()}});
+let sw={};const st=$('st');
+st.addEventListener('pointerdown',e=>{sw[e.pointerId]={x:e.clientX,y:e.clientY};if(state==='idle')go()});
+st.addEventListener('pointermove',e=>{const s=sw[e.pointerId];if(!s)return;const dx=e.clientX-s.x,dy=e.clientY-s.y;if(Math.max(Math.abs(dx),Math.abs(dy))<22)return;const d=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');
+ let who=0;if(cfg.m==='2p'){const r=cv.getBoundingClientRect();who=portrait?(e.clientY<r.top+r.height/2?1:0):(e.clientX<r.left+r.width/2?0:1)}turn(who,d);sw[e.pointerId]={x:e.clientX,y:e.clientY}});
+['pointerup','pointercancel'].forEach(ev=>st.addEventListener(ev,e=>delete sw[e.pointerId]));
+document.querySelectorAll('#dpad button').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();turn(0,b.dataset.d)}));
+}
+</script>
+</body>
+</html>

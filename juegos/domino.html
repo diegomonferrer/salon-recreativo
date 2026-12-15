@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dominó · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Dominó doble seis en dos modalidades: por parejas, con un compañero de la máquina contra otros dos, o mano a mano robando del pozo. Partidas a 50 o 100 puntos, cierres por tranque y máquina con tres niveles.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.table{width:min(98vw,1000px);background:radial-gradient(ellipse at center,#15803d,#14532d);border-radius:28px;padding:12px;display:grid;grid-template-columns:70px minmax(0,1fr) 70px;grid-template-rows:auto minmax(170px,auto) auto;gap:8px;box-shadow:inset 0 0 0 6px #713f12,var(--shadow)}
+.seat{color:#ecfdf5;font:600 13px var(--fb);display:grid;justify-items:center;align-content:center;gap:4px;text-align:center}
+.seat.on b{color:#fde68a}
+.seat b{font-family:var(--fd);font-size:15px}
+.backs{display:flex;flex-wrap:wrap;gap:2px;justify-content:center;max-width:120px}
+.backs i{width:9px;height:16px;border-radius:2px;background:#f8fafc;box-shadow:inset 0 0 0 1px #94a3b8}
+.top{grid-column:1/4}.left{grid-row:2}.right{grid-row:2;grid-column:3}
+.chain{grid-row:2;grid-column:2;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:3px;padding:6px;min-height:150px}
+.tile{display:inline-flex;background:#fffdf6;border-radius:6px;box-shadow:0 2px 0 #cbd5e1,0 3px 6px #0005;flex:none}
+.tile svg{display:block}
+.tile.h{flex-direction:row}.tile.v{flex-direction:column}
+.tile .sep{background:#94a3b8}
+.tile.h .sep{width:1.5px}.tile.v .sep{height:1.5px}
+.tile.new{animation:pop .3s}
+.hand{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:min(98vw,900px)}
+.hand button{border:0;padding:0;background:none;cursor:pointer;border-radius:8px;transition:transform .15s}
+.hand button.ok{transform:translateY(-6px)}
+.hand button.ok .tile{box-shadow:0 0 0 3px #2dd4bf,0 6px 10px #0005}
+.hand button.no{opacity:.45;cursor:default}
+.ends{display:flex;gap:8px;justify-content:center}
+.score{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Modalidad</label><div id="sMode"></div></div>
+  <div class="row"><label class="t">Nivel de la máquina</label><div id="sLvl"></div></div>
+  <div class="row"><label class="t">Partida a</label><div id="sPts"></div></div>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="score" id="score"></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="table" id="table"></div>
+  <div class="ends hidden" id="ends"><button class="btn" id="pl" type="button">◀ Poner a la izquierda</button><button class="btn" id="pr" type="button">Poner a la derecha ▶</button></div>
+  <div class="hand" id="hand"></div>
+  <div class="actions"><button class="btn" id="opts" type="button">Abandonar y cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'domino',title:'Dominó',steps:[
+ ['Elige modalidad','Por parejas: tú y tu compañero (la máquina, arriba) contra dos rivales de la máquina, 7 fichas cada uno y sin robar. Mano a mano: tú contra la máquina, 7 fichas cada uno; si no puedes jugar, robas del pozo.'],
+ ['Juega una ficha','En tu turno, las fichas que puedes poner suben y tienen un borde verde. Tócala: tiene que coincidir con uno de los dos extremos de la fila de la mesa. Si encaja en los dos, te preguntará en qué lado ponerla.'],
+ ['Si no puedes','Pasas turno (por parejas) o robas del pozo hasta poder jugar (mano a mano). El juego lo hace solo y te avisa.'],
+ ['Fin de la mano','Gana quien se queda sin fichas primero y suma los puntos de las fichas que les quedan a los rivales. Si nadie puede jugar (tranque), gana quien tenga menos puntos en la mano.'],
+ ['Fin de la partida','Gana el primero (o la primera pareja) que llega a 50 o 100 puntos, según hayas elegido. En la primera mano empieza quien tenga el seis doble.']]});
+const PIP={0:[],1:[[1,1]],2:[[0,0],[2,2]],3:[[0,0],[1,1],[2,2]],4:[[0,0],[2,0],[0,2],[2,2]],5:[[0,0],[2,0],[1,1],[0,2],[2,2]],6:[[0,0],[0,1],[0,2],[2,0],[2,1],[2,2]]};
+const half=(n,s)=>`<svg width="${s}" height="${s}" viewBox="0 0 30 30">${PIP[n].map(([x,y])=>`<circle cx="${7+x*8}" cy="${7+y*8}" r="3" fill="${n===6?'#1e3a8a':n===5?'#7c2d12':'#0f172a'}"/>`).join('')}</svg>`;
+const tileHTML=(a,b,o,s,cls='')=>`<span class="tile ${o} ${cls}">${half(a,s)}<span class="sep"></span>${half(b,s)}</span>`;
+const pref=S.store.get('dom',{m:'parejas',l:'2',p:'100'});
+const sMode=S.seg($('sMode'),[{v:'parejas',l:'Por parejas',s:'4 jugadores'},{v:'1v1',l:'Mano a mano',s:'con pozo'}],pref.m);
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);
+const sPts=S.seg($('sPts'),[{v:'50',l:'50 puntos'},{v:'100',l:'100 puntos'}],pref.p);
+let cfg,NP,hands,pool,chain,turn,passes,lacks,tot,first=true,lastWinner=0,busy=false,over=false,pending=null,newT=-1;
+$('go').onclick=()=>{cfg={m:sMode.get(),l:+sLvl.get(),p:+sPts.get()};S.store.set('dom',{m:cfg.m,l:String(cfg.l),p:String(cfg.p)});NP=cfg.m==='parejas'?4:2;tot=[0,0];first=true;over=false;$('setup').classList.add('hidden');$('play').classList.remove('hidden');deal()};
+$('opts').onclick=()=>{over=true;busy=false;$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+const team=p=>cfg.m==='parejas'?p%2:p;const NAMES=()=>cfg.m==='parejas'?['Tú','Rival derecha','Compañero','Rival izquierda']:['Tú','Máquina'];
+function deal(){const all=[];for(let a=0;a<=6;a++)for(let b=a;b<=6;b++)all.push([a,b]);S.shuffle(all);hands=[];for(let p=0;p<NP;p++)hands.push(all.splice(0,7));pool=all;chain=[];passes=0;lacks=Array.from({length:NP},()=>new Set());pending=null;newT=-1;
+ if(first){let best=-1;hands.forEach((h,p)=>h.forEach(t=>{const v=t[0]===t[1]?100+t[0]:t[0]+t[1];if(v>best){best=v;turn=p}}))}else turn=lastWinner;first=false;render();step()}
+const ends=()=>chain.length?[chain[0][0],chain[chain.length-1][1]]:null;
+function options(p){const e=ends();const out=[];hands[p].forEach((t,i)=>{if(!e){out.push({i,side:'R'});return}if(t[0]===e[0]||t[1]===e[0])out.push({i,side:'L'});if(t[0]===e[1]||t[1]===e[1])out.push({i,side:'R'})});
+ if(!chain.length&&hands.flat().some(t=>t[0]===6&&t[1]===6)&&hands[p].some(t=>t[0]===6&&t[1]===6)&&cfg.m==='parejas'&&hands.every(h=>h.length===7))return out.filter(o=>hands[p][o.i][0]===6&&hands[p][o.i][1]===6);return out}
+function place(p,o){const t=hands[p].splice(o.i,1)[0];const e=ends();
+ if(!e)chain.push([t[0],t[1]]);else if(o.side==='L'){chain.unshift(t[1]===e[0]?[t[0],t[1]]:[t[1],t[0]]);newT=0}else{chain.push(t[0]===e[1]?[t[0],t[1]]:[t[1],t[0]]);newT=chain.length-1}
+ if(!e)newT=0;passes=0;S.sound('drop');S.vibrate(8)}
+function pips(h){return h.reduce((a,t)=>a+t[0]+t[1],0)}
+function aiPick(p){const os=options(p);if(cfg.l===1)return os[Math.random()*os.length|0];
+ return os.map(o=>{const t=hands[p][o.i];let s=t[0]+t[1]+(t[0]===t[1]?6:0);if(cfg.l===3){const e=ends();let ne=e?[...e]:[t[0],t[1]];if(e){if(o.side==='L')ne[0]=t[0]===e[0]?t[1]:t[0];else ne[1]=t[0]===e[1]?t[1]:t[0]}
+   const rest=hands[p].filter((_,k)=>k!==o.i);s+=ne.reduce((a,n)=>a+rest.filter(x=>x[0]===n||x[1]===n).length*3,0);
+   for(let q=0;q<NP;q++){if(q===p)continue;const opp=team(q)!==team(p);ne.forEach(n=>{if(lacks[q].has(n))s+=opp?7:-7})}}
+  return {o,s:s+Math.random()}}).sort((a,b)=>b.s-a.s)[0].o}
+function render(){const N=NAMES(),hidden=p=>`<div class="backs">${'<i></i>'.repeat(hands[p].length)}</div>`;
+ const seat=(p,cls)=>`<div class="seat ${cls}${turn===p&&!over?' on':''}"><b>${N[p]}</b>${hidden(p)}</div>`;
+ const big=innerWidth<600?12:16;let ch=chain.map((t,k)=>t[0]===t[1]?tileHTML(t[0],t[1],'v',big,k===newT?'new':''):tileHTML(t[0],t[1],'h',big,k===newT?'new':'')).join('');
+ if(!chain.length)ch='<span style="color:#d1fae5;font:600 15px var(--fb)">La mesa está vacía</span>';
+ $('table').innerHTML=(NP===4?seat(2,'top')+seat(3,'left'):`<div class="seat top${turn===1&&!over?' on':''}"><b>${N[1]}</b>${hidden(1)}<span>Pozo: ${pool.length}</span></div><div class="left"></div>`)+`<div class="chain">${ch}</div>`+(NP===4?seat(1,'right'):'<div class="right"></div>');
+ const mine=turn===0&&!busy&&!over?options(0):[];const okI=new Set(mine.map(o=>o.i));const hs=innerWidth<600?24:30;
+ $('hand').innerHTML=hands[0].map((t,i)=>`<button type="button" class="${okI.has(i)?'ok':(turn===0?'no':'')}" data-i="${i}" aria-label="Ficha ${t[0]}-${t[1]}">${tileHTML(t[0],t[1],'v',hs)}</button>`).join('');
+ $('hand').querySelectorAll('button.ok').forEach(b=>b.onclick=()=>choose(+b.dataset.i,mine.filter(o=>o.i===+b.dataset.i)));
+ $('score').innerHTML=(NP===4?[['Tu pareja',0],['Rivales',1]]:[['Tú',0],['Máquina',1]]).map(([n,k])=>`<span class="chip">${n} <b>${tot[k]}</b> / ${cfg.p}</span>`).join('');
+ $('ends').classList.add('hidden')}
+function choose(i,os){if(os.length===1||(ends()&&ends()[0]===ends()[1])){place(0,os[os.length-1]);after(0);return}
+ $('ends').classList.remove('hidden');$('pl').onclick=()=>{place(0,os.find(o=>o.side==='L'));after(0)};$('pr').onclick=()=>{place(0,os.find(o=>o.side==='R'));after(0)}}
+function step(){if(over)return;render();const N=NAMES();
+ if(!options(turn).length){if(cfg.m==='1v1'&&pool.length){busy=true;$('status').textContent=turn===0?'No puedes jugar: robas del pozo…':'La máquina roba del pozo…';setTimeout(()=>{busy=false;hands[turn].push(pool.pop());S.sound('flip');step()},600);return}
+  const e=ends();if(e)e.forEach(n=>lacks[turn].add(n));passes++;S.toast(N[turn]==='Tú'?'No puedes jugar: pasas':N[turn]+' pasa',1100);if(passes>=NP)return endHand(-1);busy=true;setTimeout(()=>{busy=false;turn=(turn+1)%NP;step()},900);return}
+ if(turn===0){$('status').textContent='Te toca: elige una ficha';return}
+ $('status').textContent=`Juega ${N[turn].toLowerCase()}…`;busy=true;setTimeout(()=>{busy=false;place(turn,aiPick(turn));after(turn)},800)}
+function after(p){if(!hands[p].length)return endHand(p);turn=(turn+1)%NP;step()}
+function endHand(w){render();let winTeam,pts;
+ if(w<0){const sums=[0,0];hands.forEach((h,p)=>sums[team(p)]+=pips(h));if(NP===4){winTeam=sums[0]<sums[1]?0:sums[1]<sums[0]?1:-1}else winTeam=sums[0]<sums[1]?0:sums[1]<sums[0]?1:-1;
+  if(winTeam<0){S.result({title:'Tranque empatado',big:'Sin puntos',sub:'Nadie puede jugar y los dos bandos suman lo mismo.',again:deal});return}pts=sums[1-winTeam];lastWinner=hands.findIndex((h,p)=>team(p)===winTeam)}
+ else{winTeam=team(w);pts=hands.reduce((a,h,p)=>team(p)!==winTeam?a+pips(h):a,0);lastWinner=w}
+ tot[winTeam]+=pts;render();const N=NAMES();const mine=winTeam===0;
+ const done=tot[winTeam]>=cfg.p;const title=w<0?'¡Tranque!':(w===0?'¡Te has quedado sin fichas!':`${N[w]} se queda sin fichas`);
+ if(done){over=true;S.stat('domino',mine?'win':'loss');S.result({title:mine?(NP===4?'¡Ganáis la partida!':'¡Has ganado la partida!'):(NP===4?'Ganan los rivales':'Gana la máquina'),big:`${tot[0]} – ${tot[1]}`,sub:`Última mano: +${pts} para ${mine?(NP===4?'tu pareja':'ti'):(NP===4?'los rivales':'la máquina')}`,win:mine,lose:!mine,again:()=>{tot=[0,0];first=true;over=false;deal()},menu:()=>$('opts').click()});return}
+ mine?S.sound('win'):S.sound('lose');S.modal({title,html:`<div class="big-res">+${pts}</div><p class="res-sub">para ${mine?(NP===4?'tu pareja':'ti'):(NP===4?'los rivales':'la máquina')} · marcador ${tot[0]} – ${tot[1]}</p>`,buttons:[{label:'Siguiente mano',primary:true,onClick:deal}],dismiss:false})}
+addEventListener('resize',()=>{if(hands&&!over)render()});
+}
+</script>
+</body>
+</html>

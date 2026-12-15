@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>¿Coincide? · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="¿Coincide?, juego de velocidad mental: decide lo antes posible si la figura que aparece es igual que la anterior (o que la de hace dos). 45 segundos, multiplicador por racha de aciertos, controles con botones o flechas y récord.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.stage{position:relative;width:min(80vw,300px);aspect-ratio:3/4}
+.cardx{position:absolute;inset:0;border-radius:26px;background:var(--surface);box-shadow:var(--shadow);display:grid;place-items:center;border:1px solid var(--line)}
+.cardx svg{width:62%;height:62%}
+.cardx.in{animation:cin .22s ease-out}
+.cardx.out{animation:cout .22s ease-in forwards}
+@keyframes cin{from{transform:translateX(60%) rotate(8deg);opacity:0}}
+@keyframes cout{to{transform:translateX(-70%) rotate(-10deg);opacity:0}}
+.ans{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(90vw,420px)}
+.ans button{min-height:76px;border-radius:20px;border:0;font:700 24px var(--fd);color:#fff;cursor:pointer;box-shadow:inset 0 -6px 0 #0003}
+.ans .no{background:var(--rose)}.ans .si{background:var(--teal)}
+.ans button:active{transform:translateY(2px)}
+.flash{position:absolute;inset:-10px;border-radius:32px;pointer-events:none}
+.flash.good{box-shadow:0 0 0 6px var(--teal)}.flash.bad{box-shadow:0 0 0 6px var(--rose)}
+.bar{display:none}
+.tbar{width:min(90vw,420px);height:10px;border-radius:5px;background:var(--surface2);overflow:hidden}
+.tbar i{display:block;height:100%;background:var(--amber);width:100%}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">¿Coincide?</h2>
+  <p style="margin:0;color:var(--muted)">Responde lo más rápido que puedas si la figura es igual que la anterior.</p>
+  <div class="row"><label class="t">Comparar con</label><div id="sBack"></div></div>
+  <p id="recs" style="margin:0;color:var(--muted);font-size:14px"></p>
+  <button class="btn primary big" id="go" type="button">Empezar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip">Puntos <b id="score">0</b></span><span class="chip">Multiplicador <b id="mult">×1</b></span><span class="chip">Récord <b id="best">0</b></span></div>
+  <div class="tbar"><i id="tb"></i></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="stage" id="stage"></div>
+  <div class="ans"><button class="no" id="no" type="button">No ←</button><button class="si" id="si" type="button">Sí →</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'coincide',title:'¿Coincide?',steps:[
+ ['Mira la primera figura','Aparece una carta con una figura. Memorízala y pulsa «Sí» o «No» para empezar.'],
+ ['¿Es igual?','En cada carta nueva, responde si es exactamente igual (misma forma y mismo color) que la anterior. En el modo «hace dos», compárala con la de hace dos cartas.'],
+ ['Cómo responder','Botones «Sí» y «No», o las flechas del teclado: derecha para sí, izquierda para no.'],
+ ['Rápido y sin fallos','Tienes 45 segundos. Cada 5 aciertos seguidos sube el multiplicador (hasta ×5). Un fallo lo devuelve a ×1.']]});
+const SH=['<circle cx="50" cy="50" r="38"/>','<rect x="14" y="14" width="72" height="72" rx="10"/>','<path d="M50 10 90 84H10z"/>','<path d="M50 8l11 27 29 2-22 19 7 29-25-16-25 16 7-29L10 37l29-2z"/>','<path d="M50 10 88 50 50 90 12 50z"/>','<path d="M38 10h24v28h28v24H62v28H38V62H10V38h28z"/>'];
+const CO=['#f43f5e','#3b82f6','#f59e0b','#22c55e'];
+const pref=S.store.get('coin',{b:'1'});const key=()=>'mente-coincide'+(sBack.get()==='2'?'-2':'');
+const recTxt=()=>{const r=S.getRecord(key());$('recs').textContent=r?`Tu récord: ${r} puntos`:''};
+const sBack=S.seg($('sBack'),[{v:'1',l:'La anterior'},{v:'2',l:'La de hace dos',s:'más difícil'}],pref.b,recTxt);recTxt();
+let back,seq,score,streak,mult,t0,run,raf,first;
+$('go').onclick=()=>{back=+sBack.get();S.store.set('coin',{b:String(back)});$('setup').classList.add('hidden');$('play').classList.remove('hidden');seq=[];score=0;streak=0;mult=1;run=false;first=back;hud();
+ $('tb').style.width='100%';$('status').textContent=back===1?'Memoriza esta figura y pulsa cualquier botón':'Memoriza estas dos figuras (pulsa para ver la siguiente)';show(newCard(true))};
+const cardSVG=c=>`<svg viewBox="0 0 100 100"><g fill="${CO[c.c]}">${SH[c.s]}</g></svg>`;
+function newCard(free){let c;if(!free&&seq.length>=back&&Math.random()<.45){const r=seq[seq.length-back];c={s:r.s,c:r.c}}else{c={s:Math.random()*SH.length|0,c:Math.random()*CO.length|0};if(Math.random()<.25&&seq.length>=back){const r=seq[seq.length-back];c={s:r.s,c:(r.c+1)%CO.length}}}seq.push(c);return c}
+function show(c){const st=$('stage');const old=st.querySelector('.cardx:not(.out)');if(old){old.classList.add('out');setTimeout(()=>old.remove(),250)}const d=document.createElement('div');d.className='cardx in';d.innerHTML=cardSVG(c);st.appendChild(d)}
+function answer(yes){if(first>0){first--;if(first===0){run=true;t0=performance.now();$('status').textContent='¿Es igual que la '+(back===1?'anterior?':'de hace dos?');loop()}show(newCard(first>0));S.sound('tap');return}
+ if(!run)return;const cur=seq[seq.length-1],ref=seq[seq.length-1-back];const same=cur.s===ref.s&&cur.c===ref.c;const ok=yes===same;
+ const f=document.createElement('div');f.className='flash '+(ok?'good':'bad');$('stage').appendChild(f);setTimeout(()=>f.remove(),250);
+ if(ok){streak++;if(streak%5===0&&mult<5){mult++;S.toast('×'+mult,700)}score+=50*mult;S.sound('pop')}else{streak=0;mult=1;S.sound('error');S.vibrate(30)}hud();show(newCard())}
+function hud(){$('score').textContent=score;$('mult').textContent='×'+mult;$('best').textContent=Math.max(S.getRecord(key())||0,score)}
+function loop(){if(!run)return;const rem=45000-(performance.now()-t0);$('tb').style.width=Math.max(0,rem/450)+'%';if(rem<=0)return end();raf=requestAnimationFrame(loop)}
+function end(){run=false;const r=S.record(key(),score,'high');S.stat('coincide',r.isNew?'win':'loss');S.result({title:'¡Tiempo!',big:score+' puntos',sub:r.isNew?'¡Nuevo récord!':'Récord: '+r.best,win:r.isNew,again:()=>$('go').click(),menu:()=>{$('play').classList.add('hidden');$('setup').classList.remove('hidden');recTxt()}})}
+$('si').onclick=()=>answer(true);$('no').onclick=()=>answer(false);
+document.addEventListener('keydown',e=>{if($('play').classList.contains('hidden')||document.querySelector('.modal'))return;if(e.key==='ArrowRight'){e.preventDefault();answer(true)}else if(e.key==='ArrowLeft'){e.preventDefault();answer(false)}});
+}
+</script>
+</body>
+</html>

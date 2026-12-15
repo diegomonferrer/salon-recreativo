@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Damas · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Damas españolas (8×8) e internacionales (10×10) con captura obligatoria de la mayor cantidad de piezas y damas que vuelan. Contra la máquina en tres niveles o a dos jugadores en el mismo dispositivo, con capturas en cadena animadas.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.db{width:min(94vw,560px);aspect-ratio:1;display:grid;border:10px solid #5b3416;border-radius:16px;box-shadow:var(--shadow);user-select:none;overflow:hidden}
+.sq{position:relative;display:grid;place-items:center;min-width:0;min-height:0;overflow:hidden}
+.sq.l{background:#f1d9b5}.sq.d{background:#a8713f}
+.sq.d.mv{cursor:pointer}
+.sq.d.tg::after{content:"";width:30%;height:30%;border-radius:50%;background:#facc15cc;box-shadow:0 0 0 3px #0003}
+.sq.d.last{background:#c48a4f}
+.pc{width:80%;height:80%;border-radius:50%;display:grid;place-items:center;transition:transform .2s;position:relative;z-index:2}
+.pc.w{background:radial-gradient(circle at 35% 30%,#fffdf5,#e7dcc6);box-shadow:inset 0 -4px 0 #0002,0 3px 6px #0006}
+.pc.b{background:radial-gradient(circle at 35% 30%,#4b5563,#111827);box-shadow:inset 0 -4px 0 #0005,0 3px 6px #0006}
+.pc::before{content:"";position:absolute;inset:16%;border-radius:50%;border:2px solid #00000022}
+.pc.b::before{border-color:#ffffff22}
+.pc svg{width:56%;height:56%}
+.pc.can{box-shadow:0 0 0 3px #2dd4bf,0 3px 6px #0006}
+.pc.sel{box-shadow:0 0 0 4px #facc15,0 6px 12px #0008;transform:scale(1.07)}
+.pc.cap{animation:gone .35s forwards}
+@keyframes gone{to{transform:scale(0);opacity:0}}
+.dot.w{background:#f5ecd9;box-shadow:0 0 0 1px #0004}.dot.b{background:#111827}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Reglamento</label><div id="sRule"></div></div>
+  <div class="row"><label class="t">Rival</label><div id="sRival"></div></div>
+  <div class="row" id="rowLvl"><label class="t">Nivel de la máquina</label><div id="sLvl"></div></div>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip" id="c1"><span class="dot w"></span><span id="n1">Tú</span> <b id="s1">0</b></span><span class="chip" id="c2"><span class="dot b"></span><span id="n2">Máquina</span> <b id="s2">0</b></span></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="db" id="db"></div>
+  <div class="actions"><button class="btn" id="undo" type="button"></button><button class="btn" id="again" type="button">Nueva partida</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/online.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'damas',title:'Damas',steps:[
+ ['Elige el reglamento','Españolas: tablero de 8×8, 12 piezas cada uno; las piezas solo capturan hacia delante. Internacionales: 10×10, 20 piezas; las piezas también capturan hacia atrás.'],
+ ['Mueve en diagonal','Las piezas avanzan una casilla en diagonal hacia delante, por las casillas oscuras. Toca una pieza tuya (las que pueden moverse tienen un borde verde) y después la casilla de destino (punto amarillo).'],
+ ['Capturar es obligatorio','Se captura saltando por encima de una pieza rival hacia la casilla vacía de detrás. Se pueden encadenar saltos. Si puedes capturar, tienes que hacerlo, y además eligiendo la jugada que más piezas captura.'],
+ ['Coronar dama','Si una pieza llega a la última fila, se convierte en dama (lleva una corona). La dama se mueve y captura en diagonal tantas casillas como quiera, hacia delante y hacia atrás.'],
+ ['Cómo se gana','Gana quien captura o bloquea todas las piezas del rival. Si en muchas jugadas seguidas solo se mueven damas sin capturar nada, es tablas (empate).'],
+ ['Colores','Empiezan siempre las blancas. Contra la máquina, en cada partida nueva cambias de color. «Deshacer» retrocede tu última jugada.']]});
+$('undo').innerHTML=S.IC.undo+'Deshacer';
+const CROWN='<svg viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="#d97706" stroke="#92400e" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+const pref=S.store.get('dam',{r:'es',v:'cpu',l:'2'});
+const sRule=S.seg($('sRule'),[{v:'es',l:'Españolas',s:'8×8'},{v:'int',l:'Internacionales',s:'10×10'}],pref.r);
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);
+const sRival=S.seg($('sRival'),[{v:'cpu',l:'Contra la máquina'},{v:'2p',l:'2 jugadores'},{v:'online',l:'En línea'}],pref.v,v=>$('rowLvl').classList.toggle('hidden',v!=='cpu'));$('rowLvl').classList.toggle('hidden',pref.v!=='cpu');
+let cfg,N,B,turn,human,games=0,score,sel=-1,legal=[],busy=false,over=false,hist=[],quiet=0,lastMv=null;
+const on=()=>cfg&&cfg.v==='online';let MY='w';
+const OL={game:'damas',min:2,max:2,onStart:info=>{cfg={r:info.opts.r||'es',v:'online',l:2};score={w:0,b:0};games=0;MY=info.seat===0?'w':'b';$('setup').classList.add('hidden');$('play').classList.remove('hidden');
+ Online.onState(async s=>{document.querySelectorAll('.modal').forEach(m=>m.remove());if(s.fresh||!B){N=s.N;B=s.B;turn=s.turn;quiet=s.quiet;games=s.games;human=MY;over=false;busy=false;sel=-1;hist=[];lastMv=null;names();build();refresh();return}
+  await play(s.m,true);B=s.B;turn=s.turn;quiet=s.quiet;refresh()});
+ if(info.host)newGame();else{$('status').textContent='Esperando a que empiece la partida…'}}};
+function names(){$('n1').textContent=vs()?(human==='w'?'Tú':'Máquina'):on()?(MY==='w'?'Tú':Online.nameOf(0)):'Blancas';$('n2').textContent=vs()?(human==='b'?'Tú':'Máquina'):on()?(MY==='b'?'Tú':Online.nameOf(1)):'Negras'}
+Online.autoJoin(OL);
+const vs=()=>cfg.v==='cpu',oth=s=>s==='w'?'b':'w',side=p=>p&&p.toLowerCase(),isK=p=>p==='W'||p==='B';
+$('go').onclick=()=>{cfg={r:sRule.get(),v:sRival.get(),l:+sLvl.get()};S.store.set('dam',{r:cfg.r,v:cfg.v,l:String(cfg.l)});score={w:0,b:0};games=0;if(on()){Online.open({...OL,opts:{r:cfg.r}});return}$('setup').classList.add('hidden');$('play').classList.remove('hidden');newGame()};
+$('opts').onclick=()=>{busy=false;if(on())Online.leave();$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('again').onclick=()=>{if(!busy)newGame()};
+$('undo').onclick=()=>{if(busy||over||!hist.length)return;const h=hist.pop();B=h.B;turn=h.turn;quiet=h.quiet;lastMv=null;sel=-1;refresh()};
+function newGame(){N=cfg.r==='es'?8:10;const rows=cfg.r==='es'?3:4;B=Array(N*N).fill(null);for(let r=0;r<N;r++)for(let c=0;c<N;c++)if((r+c)%2===1){if(r<rows)B[r*N+c]='b';else if(r>=N-rows)B[r*N+c]='w'}
+ human=vs()?(games%2===0?'w':'b'):on()?MY:'w';games++;turn='w';sel=-1;over=false;busy=false;hist=[];quiet=0;lastMv=null;
+ names();
+ build();refresh();if(on())Online.send({fresh:true,N,B,turn,quiet,games})}
+/* ---------- reglas ---------- */
+const DIRS=[[-1,-1],[-1,1],[1,-1],[1,1]];
+function gen(b,s){const caps=[],steps=[];const fwd=s==='w'?-1:1,back=cfg.r==='int';
+ for(let i=0;i<N*N;i++){const p=b[i];if(!p||side(p)!==s)continue;const r=i/N|0,c=i%N,k=isK(p);
+  const dfs=(pos,path,cp,board)=>{const pr=pos/N|0,pc=pos%N;let ext=false;
+   for(const [dr,dc] of DIRS){if(!k&&!back&&dr!==fwd)continue;
+    if(k){let rr=pr+dr,cc=pc+dc;while(rr>=0&&rr<N&&cc>=0&&cc<N&&!board[rr*N+cc]){rr+=dr;cc+=dc}
+     if(rr<0||rr>=N||cc<0||cc>=N)continue;const q=rr*N+cc;if(side(board[q])===s||cp.includes(q))continue;let lr=rr+dr,lc=cc+dc;
+     while(lr>=0&&lr<N&&lc>=0&&lc<N&&!board[lr*N+lc]){const l=lr*N+lc;ext=true;dfs(l,[...path,l],[...cp,q],board);lr+=dr;lc+=dc}}
+    else{const mr=pr+dr,mc=pc+dc,lr=pr+2*dr,lc=pc+2*dc;if(lr<0||lr>=N||lc<0||lc>=N)continue;const q=mr*N+mc,l=lr*N+lc;
+     if(board[q]&&side(board[q])!==s&&!cp.includes(q)&&!board[l]){ext=true;dfs(l,[...path,l],[...cp,q],board)}}}
+   if(!ext&&cp.length)caps.push({from:i,to:pos,path,caps:cp,king:k})};
+  const nb=b.slice();nb[i]=null;dfs(i,[],[],nb);
+  for(const [dr,dc] of DIRS){if(!k&&dr!==fwd)continue;let rr=r+dr,cc=c+dc;while(rr>=0&&rr<N&&cc>=0&&cc<N&&!b[rr*N+cc]){steps.push({from:i,to:rr*N+cc,path:[rr*N+cc],caps:[],king:k});if(!k)break;rr+=dr;cc+=dc}}}
+ let res;if(caps.length){const val=m=>m.caps.length*100+(cfg.r==='es'?(m.king?10:0)+m.caps.filter(q=>isK(b[q])).length:0);const mx=Math.max(...caps.map(val));res=caps.filter(m=>val(m)===mx)}else res=steps;
+ for(const m of res){const row=m.to/N|0;m.prom=!m.king&&((s==='w'&&row===0)||(s==='b'&&row===N-1))}return res}
+function apply(b,m){const nb=b.slice();const p=nb[m.from];nb[m.from]=null;for(const q of m.caps)nb[q]=null;nb[m.to]=m.prom?p.toUpperCase():p;return nb}
+/* ---------- IA ---------- */
+function evalB(b,s){let v=0;for(let i=0;i<N*N;i++){const p=b[i];if(!p)continue;const r=i/N|0,c=i%N;let x=isK(p)?320:100+(side(p)==='w'?N-1-r:r)*3+((c>0&&c<N-1)?2:0);if(!isK(p)&&((side(p)==='w'&&r===N-1)||(side(p)==='b'&&r===0)))x+=6;v+=side(p)===s?x:-x}return v}
+let nodes,t0,limit;
+function nega(b,s,d,a,be){const ms=gen(b,s);if(!ms.length)return -10000-d;if(d<=0&&!ms[0].caps.length)return evalB(b,s);if(++nodes%512===0&&performance.now()-t0>limit)throw 0;
+ if(d<=-6)return evalB(b,s);let best=-1e9;ms.sort((x,y)=>y.caps.length-x.caps.length);for(const m of ms){const v=-nega(apply(b,m),oth(s),d-1,-be,-a);if(v>best)best=v;if(v>a)a=v;if(a>=be)break}return best}
+function ai(){const ms=gen(B,turn);if(ms.length===1)return ms[0];if(cfg.l===1&&Math.random()<.4)return ms[Math.random()*ms.length|0];
+ const maxD=cfg.l===1?2:cfg.l===2?(N===8?4:3):(N===8?9:7);limit=cfg.l===3?1400:600;t0=performance.now();let best=ms[0];
+ for(let d=1;d<=maxD;d++){nodes=0;try{let bv=-1e9,bm=null;for(const m of S.shuffle(ms.slice())){const v=-nega(apply(B,m),oth(turn),d-1,-1e9,1e9)+Math.random()*(cfg.l===3?1:8);if(v>bv){bv=v;bm=m}}best=bm}catch(e){break}}return best}
+/* ---------- interfaz ---------- */
+const flip=()=>(vs()||on())&&human==='b';
+function build(){const db=$('db');db.style.gridTemplateColumns=`repeat(${N},minmax(0,1fr))`;db.style.gridTemplateRows=`repeat(${N},minmax(0,1fr))`;db.innerHTML='';for(let k=0;k<N*N;k++){const i=flip()?N*N-1-k:k;const d=document.createElement('div');const r=i/N|0,c=i%N;d.className='sq '+((r+c)%2?'d':'l');d.dataset.i=i;d.onclick=()=>tap(i);db.appendChild(d)}}
+const sqEl=i=>$('db').querySelector(`[data-i="${i}"]`);
+function refresh(){legal=gen(B,turn);if(!legal.length){draw();return finish(oth(turn))}if(quiet>=50){draw();return finish('D')}draw();
+ const yourTurn=!(vs()||on())||turn===human;$('status').textContent=yourTurn?((vs()||on()?'Te toca':'Turno de las '+(turn==='w'?'blancas':'negras'))+(legal[0].caps.length?' · ¡captura obligatoria!':'')):(on()?'Juega '+Online.nameOf(turn==='w'?0:1)+'…':'La máquina está pensando…');
+ $('c1').classList.toggle('on',turn==='w');$('c2').classList.toggle('on',turn==='b');$('s1').textContent=score.w;$('s2').textContent=score.b;$('undo').disabled=!hist.length||!vs();
+ if(vs()&&turn!==human){busy=true;setTimeout(()=>{const m=ai();play(m)},350)}}
+function draw(){const movable=new Set(legal.map(m=>m.from)),tg=new Set(sel>=0?legal.filter(m=>m.from===sel).map(m=>m.to):[]);const yourTurn=!over&&(!(vs()||on())||turn===human)&&!busy;
+ $('db').querySelectorAll('.sq').forEach(e=>{const i=+e.dataset.i,p=B[i];e.classList.toggle('tg',tg.has(i));e.classList.toggle('mv',yourTurn&&(movable.has(i)||tg.has(i)));e.classList.toggle('last',!!lastMv&&(lastMv.from===i||lastMv.to===i));
+  e.innerHTML=p?`<div class="pc ${side(p)}${yourTurn&&movable.has(i)?' can':''}${i===sel?' sel':''}">${isK(p)?CROWN:''}</div>`:''})}
+function tap(i){if(busy||over||((vs()||on())&&turn!==human))return;if(B[i]&&side(B[i])===turn&&legal.some(m=>m.from===i)){sel=i;S.sound('tap');draw();return}
+ if(sel>=0){const ms=legal.filter(m=>m.from===sel&&m.to===i);if(ms.length){hist.push({B:B.slice(),turn,quiet});play(ms[0]);return}}
+ if(B[i]&&side(B[i])===turn&&legal[0].caps.length){S.toast('Tienes que capturar con otra pieza');S.sound('error')}}
+async function play(m,remote){busy=true;sel=-1;const p=B[m.from];let cur=m.from;draw();
+ for(const step of m.path){const tmp=B.slice();tmp[cur]=null;tmp[step]=p;B=tmp;cur=step;draw();S.sound(m.caps.length?'pop':'move');await S.wait(m.path.length>1?230:120)}
+ m.caps.forEach(q=>{const e=sqEl(q)&&sqEl(q).querySelector('.pc');if(e)e.classList.add('cap')});if(m.caps.length){S.vibrate(15);await S.wait(300)}
+ B=apply(Object.assign(B.slice(),{[m.to]:null,[m.from]:p}),m);quiet=(m.caps.length||!isK(p))?0:quiet+1;if(m.prom){S.sound('win');S.toast('¡Dama!',1000)}
+ lastMv=m;turn=oth(turn);busy=false;if(remote)return;if(on())Online.send({m,B,turn,quiet,games});refresh()}
+function finish(w){over=true;if(w!=='D')score[w]++;$('s1').textContent=score.w;$('s2').textContent=score.b;const me=vs()||on();const res=w==='D'?'draw':me?(w===human?'win':'loss'):'win';if(me)S.stat('damas',res);
+ const t=w==='D'?'Tablas':me?(w===human?'¡Has ganado!':(vs()?'Gana la máquina':'Gana '+Online.nameOf(w==='w'?0:1))):'¡Ganan las '+(w==='w'?'blancas':'negras')+'!';$('status').textContent=t;
+ setTimeout(()=>S.result({title:t,big:`${score.w} – ${score.b}`,sub:'blancas – negras',win:res==='win',lose:res==='loss',again:newGame,menu:()=>$('opts').click()}),600)}
+}
+</script>
+</body>
+</html>

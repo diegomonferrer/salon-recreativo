@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sigue la bandada · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Sigue la bandada, juego de atención: una bandada de pájaros aparece en formación y tienes que indicar hacia dónde mira el pájaro del centro, aunque los demás miren a otro lado. 45 segundos, formaciones que cambian, versión con bandada en movimiento y récord.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.skyb{position:relative;width:min(94vw,520px);aspect-ratio:1;border-radius:26px;background:linear-gradient(#bae6fd,#e0f2fe);box-shadow:var(--shadow);overflow:hidden;touch-action:none}
+:root[data-theme=dark] .skyb{background:linear-gradient(#0c1a3a,#1e3a8a)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .skyb{background:linear-gradient(#0c1a3a,#1e3a8a)}}
+.skyb svg{position:absolute;inset:0;width:100%;height:100%}
+.flock{transition:transform .9s ease-in-out}
+.flash{position:absolute;inset:0;border-radius:26px;pointer-events:none}
+.flash.good{box-shadow:inset 0 0 0 8px var(--teal)}.flash.bad{box-shadow:inset 0 0 0 8px var(--rose)}
+.cross{display:grid;grid-template-columns:repeat(3,68px);grid-template-rows:repeat(2,58px);gap:8px;justify-content:center}
+.cross button{border-radius:16px;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;cursor:pointer;color:var(--ink)}
+.cross button svg{width:30px;height:30px}
+.cross button:active{background:var(--teal);color:#fff}
+.tbar{width:min(94vw,520px);height:10px;border-radius:5px;background:var(--surface2);overflow:hidden}
+.tbar i{display:block;height:100%;background:var(--amber);width:100%}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Sigue la bandada</h2>
+  <p style="margin:0;color:var(--muted)">¿Hacia dónde mira el pájaro del centro? No te dejes llevar por los demás.</p>
+  <div class="row"><label class="t">Modo</label><div id="sMode"></div></div>
+  <p id="recs" style="margin:0;color:var(--muted);font-size:14px"></p>
+  <button class="btn primary big" id="go" type="button">Empezar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip">Puntos <b id="score">0</b></span><span class="chip">Multiplicador <b id="mult">×1</b></span><span class="chip">Récord <b id="best">0</b></span></div>
+  <div class="tbar"><i id="tb"></i></div>
+  <div class="skyb" id="sky"></div>
+  <div class="cross"><span></span><button type="button" data-d="up" aria-label="Arriba"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button><span></span><button type="button" data-d="left" aria-label="Izquierda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button><button type="button" data-d="down" aria-label="Abajo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" data-d="right" aria-label="Derecha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'bandada',title:'Sigue la bandada',steps:[
+ ['Fíjate en el del centro','Aparece una bandada de pájaros en formación. Solo importa el pájaro del centro.'],
+ ['Indica su dirección','Pulsa la flecha hacia la que mira (o desliza el dedo sobre el cielo, o usa las flechas del teclado).'],
+ ['No te despistes','Muchas veces los demás pájaros miran hacia otro lado para confundirte.'],
+ ['Modos','Tranquilo: la bandada está quieta. En vuelo: la bandada se desplaza por el cielo mientras decides.'],
+ ['Puntuación','45 segundos. Cada 5 aciertos seguidos sube el multiplicador; un fallo lo reinicia.']]});
+const ANG={right:0,down:90,left:180,up:270},DIRS=Object.keys(ANG);
+const BIRD=(c)=>`<path d="M14 0C6-6-6-7-14-2L-8 0-14 2C-6 7 6 6 14 0z" fill="${c}"/><path d="M-2-3C2-12 8-14 10-14L4-2z" fill="${c}" opacity=".8"/><circle cx="8" cy="-1.5" r="1.6" fill="#fff"/><path d="M14 0l5-1.6-5-1.4z" fill="#f59e0b"/>`;
+const FORMS=[[[0,0],[-1,0],[1,0],[-2,0],[2,0]],[[0,0],[-1,0],[1,0],[0,-1],[0,1]],[[0,0],[-1,1],[1,1],[-2,2],[2,2]],[[0,0],[-1,-1],[1,1],[-1,1],[1,-1]]];
+const pref=S.store.get('band',{m:'quieto'});const key=()=>'mente-bandada'+(sMode.get()==='vuelo'?'-vuelo':'');
+const recTxt=()=>{const r=S.getRecord(key());$('recs').textContent=r?`Tu récord: ${r} puntos`:''};
+const sMode=S.seg($('sMode'),[{v:'quieto',l:'Tranquilo'},{v:'vuelo',l:'En vuelo',s:'más difícil'}],pref.m,recTxt);recTxt();
+let mode,cur,score,streak,mult,t0,run,busy=false;
+$('go').onclick=()=>{mode=sMode.get();S.store.set('band',{m:mode});$('setup').classList.add('hidden');$('play').classList.remove('hidden');score=0;streak=0;mult=1;run=true;t0=performance.now();next();loop()};
+function next(){const d=DIRS[Math.random()*4|0];const cong=Math.random()<.4;let o=d;if(!cong)while(o===d)o=DIRS[Math.random()*4|0];const F=FORMS[Math.random()*FORMS.length|0];
+ const cx=mode==='vuelo'?120+Math.random()*160:200,cy=mode==='vuelo'?120+Math.random()*160:200;const sp=58;cur=d;
+ const birds=F.map(([x,y],i)=>`<g transform="translate(${x*sp} ${y*sp}) rotate(${ANG[i===0?d:o]}) scale(1.9)">${BIRD('#0f172a')}</g>`).join('');
+ const dx=mode==='vuelo'?(Math.random()-.5)*120:0,dy=mode==='vuelo'?(Math.random()-.5)*120:0;
+ $('sky').innerHTML=`<svg viewBox="0 0 400 400"><g transform="translate(${cx} ${cy})"><g class="flock" id="fl">${birds}</g></g><circle cx="60" cy="350" r="40" fill="#fff" opacity=".35"/><circle cx="330" cy="60" r="30" fill="#fde68a" opacity=".6"/></svg>`;
+ if(dx||dy)requestAnimationFrame(()=>requestAnimationFrame(()=>{const f=$('fl');if(f)f.style.transform=`translate(${dx}px,${dy}px)`}));hud()}
+function answer(d){if(!run||busy)return;const ok=d===cur;const f=document.createElement('div');f.className='flash '+(ok?'good':'bad');$('sky').appendChild(f);
+ if(ok){streak++;if(streak%5===0&&mult<5){mult++;S.toast('×'+mult,700)}score+=(mode==='vuelo'?60:50)*mult;S.sound('pop')}else{streak=0;mult=1;S.sound('error');S.vibrate(30)}
+ busy=true;setTimeout(()=>{busy=false;if(run)next()},160)}
+function hud(){$('score').textContent=score;$('mult').textContent='×'+mult;$('best').textContent=Math.max(S.getRecord(key())||0,score)}
+function loop(){if(!run)return;const rem=45000-(performance.now()-t0);$('tb').style.width=Math.max(0,rem/450)+'%';if(rem<=0)return end();requestAnimationFrame(loop)}
+function end(){run=false;const r=S.record(key(),score,'high');S.stat('bandada',r.isNew?'win':'loss');S.result({title:'¡Tiempo!',big:score+' puntos',sub:r.isNew?'¡Nuevo récord!':'Récord: '+r.best,win:r.isNew,again:()=>$('go').click(),menu:()=>{$('play').classList.add('hidden');$('setup').classList.remove('hidden');recTxt()}})}
+document.querySelectorAll('.cross button').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();answer(b.dataset.d)}));
+S.swipe($('sky'),answer,18);
+document.addEventListener('keydown',e=>{const d={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(d&&run&&!document.querySelector('.modal')){e.preventDefault();answer(d)}});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Agujas de tren · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Agujas de tren, juego de atención dividida: los trenes de colores salen del túnel y tienes que cambiar las agujas de las vías para que cada uno llegue a la estación de su color. Tres niveles con 3, 4 o 5 estaciones, 20 trenes por partida y récord.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.yard{width:min(94vw,520px);aspect-ratio:400/520;border-radius:24px;background:linear-gradient(#ecfccb,#d9f99d);box-shadow:var(--shadow);user-select:none;touch-action:manipulation;overflow:hidden}
+:root[data-theme=dark] .yard{background:linear-gradient(#1a2e05,#14532d)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .yard{background:linear-gradient(#1a2e05,#14532d)}}
+.yard svg{width:100%;height:100%;display:block}
+.sw{cursor:pointer}
+.sw:hover circle.k{fill:#fde68a}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Agujas de tren</h2>
+  <p style="margin:0;color:var(--muted)">Lleva cada tren a la estación de su color cambiando las agujas.</p>
+  <div class="row"><label class="t">Nivel</label><div id="sLvl"></div></div>
+  <p id="recs" style="margin:0;color:var(--muted);font-size:14px"></p>
+  <button class="btn primary big" id="go" type="button">Empezar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip">Aciertos <b id="ok">0</b></span><span class="chip">Trenes <b id="cnt">0/20</b></span><span class="chip">Récord <b id="best">–</b></span></div>
+  <div class="yard" id="yard"></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'agujas',title:'Agujas de tren',steps:[
+ ['Los trenes salen del túnel','Arriba hay un túnel del que van saliendo trenes de colores, cada vez más seguidos.'],
+ ['Las agujas','En cada cruce hay un círculo con una flecha: indica hacia qué vía irá el tren. Tócalo para cambiarlo de lado.'],
+ ['A su estación','Abajo están las estaciones. Haz que cada tren llegue a la de su mismo color. Ojo: la aguja cuenta en el momento en que el tren pasa por ella.'],
+ ['Varios a la vez','A menudo habrá varios trenes circulando. Planifica qué aguja tocar primero.'],
+ ['Puntuación','Pasan 20 trenes. Tu marca es cuántos llegan a su estación. Hay récord por nivel.']]});
+const COLS=['#f43f5e','#3b82f6','#f59e0b','#22c55e','#a855f7'];const TOTAL=20;
+const pref=S.store.get('trn',{l:'2'});const key=()=>'mente-agujas-'+sLvl.get();
+const recTxt=()=>{const r=S.getRecord(key());$('recs').textContent=r!=null?`Tu récord en este nivel: ${r} de ${TOTAL}`:''};
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil',s:'3 estaciones'},{v:'2',l:'Medio',s:'4 estaciones'},{v:'3',l:'Difícil',s:'5 estaciones'}],pref.l,recTxt);recTxt();
+let lvl,nodes,root,trains,ok,spawned,done,run,lastT,spawnT,gap,svg,NS='http://www.w3.org/2000/svg';
+$('go').onclick=()=>{lvl=+sLvl.get();S.store.set('trn',{l:String(lvl)});$('setup').classList.add('hidden');$('play').classList.remove('hidden');build();start()};
+function build(){const N=lvl+2;nodes=[];let leafI=0;const colors=S.shuffle(COLS.slice(0,N));
+ const mk=(n,d)=>{const nd={id:nodes.length,d};nodes.push(nd);if(n===1){nd.leaf=true;nd.i=leafI++;nd.color=colors[nd.i];return nd}const a=Math.random()<.5?Math.floor(n/2):Math.ceil(n/2);nd.kids=[mk(a,d+1),mk(n-a,d+1)];nd.state=Math.random()<.5?0:1;return nd};
+ root=mk(N,0);const leaves=nodes.filter(n=>n.leaf);const maxD=Math.max(...nodes.filter(n=>!n.leaf).map(n=>n.d));
+ leaves.forEach(l=>{l.x=44+l.i*(312/(N-1));l.y=470});
+ const pos=n=>{if(n.leaf)return n.x;n.x=(pos(n.kids[0])+pos(n.kids[1]))/2;n.y=100+n.d*(maxD?250/maxD:0);return n.x};pos(root);
+
+ const yard=$('yard');yard.innerHTML=`<svg viewBox="0 0 400 520" id="sv"><g id="tracks"></g><g id="stations"></g><g id="switches"></g><g id="trains"></g></svg>`;svg=$('sv');
+ const path=(x1,y1,x2,y2)=>{const p=document.createElementNS(NS,'path');p.setAttribute('d',`M${x1} ${y1}C${x1} ${(y1+y2)/2} ${x2} ${(y1+y2)/2} ${x2} ${y2}`);return p};
+ const tg=$('tracks');const addTrack=(p)=>{const sl=p.cloneNode();sl.setAttribute('stroke','#78716c');sl.setAttribute('stroke-width','12');sl.setAttribute('fill','none');sl.setAttribute('stroke-linecap','round');tg.appendChild(sl);
+  const r=p.cloneNode();r.setAttribute('stroke','#e7e5e4');r.setAttribute('stroke-width','4');r.setAttribute('stroke-dasharray','2 7');r.setAttribute('fill','none');tg.appendChild(r);return sl};
+ root.entry=path(root.x,20,root.x,root.y);addTrack(root.entry);root.entryLen=root.entry.getTotalLength();
+ nodes.forEach(n=>{if(n.leaf)return;n.edges=n.kids.map(k=>{const p=path(n.x,n.y,k.x,k.y);const vis=addTrack(p);return {p,len:p.getTotalLength(),vis}})});
+ $('stations').innerHTML=`<g transform="translate(${root.x} 22)"><path d="M-30 8v-14a30 22 0 0 1 60 0v14z" fill="#44403c"/><path d="M-18 8v-10a18 14 0 0 1 36 0v10z" fill="#0c0a09"/></g>`+
+  leaves.map(l=>`<g transform="translate(${l.x} ${l.y})"><rect x="-26" y="-6" width="52" height="38" rx="6" fill="${l.color}"/><path d="M-30-4 0-26 30-4z" fill="${l.color}" stroke="#0003" stroke-width="2"/><rect x="-8" y="10" width="16" height="22" rx="3" fill="#fff" opacity=".8"/></g>`).join('');
+ drawSwitches()}
+function drawSwitches(){const g=$('switches');g.innerHTML='';nodes.forEach(n=>{if(n.leaf)return;n.edges.forEach((e,k)=>{e.vis.setAttribute('stroke',k===n.state?'#44403c':'#a8a29e')});
+ const k=n.kids[n.state];const ang=Math.atan2(k.y-n.y,k.x-n.x)*180/Math.PI;const s=document.createElementNS(NS,'g');s.setAttribute('class','sw');s.setAttribute('transform',`translate(${n.x} ${n.y})`);
+ s.innerHTML=`<circle r="26" fill="transparent"/><circle class="k" r="17" fill="#fff" stroke="#44403c" stroke-width="3"/><path d="M-7 0h12m-5-6 6 6-6 6" stroke="#0f172a" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="rotate(${ang})"/>`;
+ s.addEventListener('pointerdown',e=>{e.preventDefault();n.state=1-n.state;S.sound('tick');drawSwitches()});g.appendChild(s)})}
+function start(){trains=[];ok=0;spawned=0;done=0;run=true;spawnT=0;gap=lvl===1?4200:lvl===2?3600:3100;lastT=performance.now();hud();requestAnimationFrame(loop)}
+function spawn(){const leaves=nodes.filter(n=>n.leaf);const c=leaves[Math.random()*leaves.length|0].color;const g=document.createElementNS(NS,'g');
+ g.innerHTML=`<rect x="-15" y="-10" width="30" height="20" rx="6" fill="${c}" stroke="#0005" stroke-width="2"/><rect x="5" y="-7" width="7" height="14" rx="2" fill="#fff" opacity=".85"/><circle cx="-8" cy="0" r="3" fill="#fff" opacity=".7"/>`;$('trains').appendChild(g);
+ trains.push({c,g,path:root.entry,len:root.entryLen,d:0,to:root,v:lvl===1?52:lvl===2?60:68});spawned++;hud()}
+function loop(t){if(!run)return;const dt=Math.min(60,t-lastT)/1000;lastT=t;spawnT+=dt*1000;
+ if(spawned<TOTAL&&(spawnT>=gap||spawned===0)){spawnT=0;gap=Math.max(lvl===3?1900:2300,gap-90);spawn()}
+ for(const tr of trains){tr.d+=tr.v*dt;while(tr.d>=tr.len&&!tr.dead){const n=tr.to;tr.d-=tr.len;if(n.leaf){tr.dead=true;arrive(tr,n);break}const e=n.edges[n.state];tr.path=e.p;tr.len=e.len;tr.to=n.kids[n.state]}
+  if(tr.dead)continue;const p=tr.path.getPointAtLength(Math.min(tr.d,tr.len)),q=tr.path.getPointAtLength(Math.min(tr.d+2,tr.len));const a=Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI;tr.g.setAttribute('transform',`translate(${p.x} ${p.y}) rotate(${a})`)}
+ trains=trains.filter(t=>!t.dead);if(done>=TOTAL)return end();requestAnimationFrame(loop)}
+function arrive(tr,n){done++;const good=n.color===tr.c;if(good){ok++;S.sound('pop');S.vibrate(10)}else{S.sound('error');S.vibrate(40)}
+ tr.g.animate([{opacity:1},{opacity:0,transform:tr.g.getAttribute('transform')+' scale(1.6)'}],{duration:350});setTimeout(()=>tr.g.remove(),340);
+ const fl=document.createElementNS(NS,'text');fl.setAttribute('x',n.x);fl.setAttribute('y',n.y-34);fl.setAttribute('text-anchor','middle');fl.setAttribute('font-size','26');fl.setAttribute('font-weight','700');fl.setAttribute('fill',good?'#15803d':'#be123c');fl.textContent=good?'✓':'✗';svg.appendChild(fl);fl.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-20px)'}],{duration:800});setTimeout(()=>fl.remove(),790);hud()}
+function hud(){$('ok').textContent=ok;$('cnt').textContent=`${Math.min(spawned,TOTAL)}/${TOTAL}`;const r=S.getRecord('mente-agujas-'+lvl);$('best').textContent=r==null?'–':r}
+function end(){run=false;const r=S.record('mente-agujas-'+lvl,ok,'high');S.stat('agujas',ok>=TOTAL*.8?'win':'loss');
+ S.result({title:ok===TOTAL?'¡Jefe de estación!':'Fin del turno',big:`${ok} de ${TOTAL}`,sub:'trenes en su estación · '+(r.isNew?'¡nuevo récord!':'récord: '+r.best),win:r.isNew||ok===TOTAL,again:()=>{build();start()},menu:()=>{$('play').classList.add('hidden');$('setup').classList.remove('hidden');recTxt()}})}
+}
+</script>
+</body>
+</html>

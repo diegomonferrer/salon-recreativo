@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Eco de colores · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Eco de colores, juego de memoria de luces y sonidos: repite la secuencia de colores, que crece en cada ronda. Modos clásico, rápido e inverso, con récord por modo, en un mando circular de cuatro colores.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.sim{width:min(88vw,460px);aspect-ratio:1;position:relative;user-select:none;touch-action:manipulation}
+.sim svg{width:100%;height:100%;display:block;filter:drop-shadow(0 16px 24px #0004)}
+.pad{cursor:pointer;transition:filter .1s,opacity .1s;opacity:.62}
+.pad.lit{opacity:1;filter:brightness(1.35) drop-shadow(0 0 18px currentColor)}
+.pad:active{opacity:.9}
+.lock .pad{cursor:default}
+.ctr{position:absolute;inset:31%;border-radius:50%;background:var(--surface);display:grid;place-items:center;text-align:center;border:6px solid #0f172a;box-shadow:inset 0 0 0 2px var(--line)}
+.ctr b{display:block;font:700 clamp(34px,9vw,56px) var(--fd);line-height:1}
+.ctr small{display:block;color:var(--muted);font-size:13px;font-weight:600}
+.ctr button{border:0;background:var(--teal);color:#fff;border-radius:999px;font:700 17px var(--fd);padding:12px 20px;cursor:pointer;display:flex;align-items:center;gap:6px}
+.ctr button svg{width:18px;height:18px}
+</style>
+</head>
+<body>
+<main class="game">
+ <div style="width:100%;max-width:560px;display:grid;gap:8px"><div id="sMode"></div></div>
+ <div class="hud"><span class="chip">Ronda <b id="round">0</b></span><span class="chip">Récord <b id="best">0</b></span></div>
+ <div class="status" id="status" aria-live="polite">Pulsa «Empezar» para comenzar</div>
+ <div class="sim lock" id="sim">
+  <svg viewBox="0 0 200 200" aria-label="Mando de colores">
+   <circle cx="100" cy="100" r="98" fill="#0f172a"/>
+   <path class="pad" data-p="0" style="color:#2dd4bf" fill="#14b8a6" d="M96 8A92 92 0 0 0 8 96h40a52 52 0 0 1 48-48z"/>
+   <path class="pad" data-p="1" style="color:#fb7185" fill="#f43f5e" d="M104 8a92 92 0 0 1 88 88h-40a52 52 0 0 0-48-48z"/>
+   <path class="pad" data-p="2" style="color:#fcd34d" fill="#f59e0b" d="M8 104a92 92 0 0 0 88 88v-40a52 52 0 0 1-48-48z"/>
+   <path class="pad" data-p="3" style="color:#93c5fd" fill="#3b82f6" d="M192 104a92 92 0 0 1-88 88v-40a52 52 0 0 0 48-48z"/>
+  </svg>
+  <div class="ctr" id="ctr"></div>
+ </div>
+ <p style="color:var(--muted);font-size:14px;margin:0;text-align:center">Teclado: Q, W, A y S (o 1, 2, 3 y 4)</p>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'simon',title:'Eco de colores',steps:[
+ ['Elige el modo','Clásico; rápido (la secuencia se acelera mucho antes); o inverso (tienes que repetirla al revés, de la última a la primera).'],
+ ['Pulsa «Empezar»','El mando ilumina un color y suena una nota.'],
+ ['Repite la secuencia','Toca los colores en el mismo orden. En el ordenador también puedes usar las teclas Q, W, A y S (o 1, 2, 3 y 4).'],
+ ['Cada ronda, un color más','Si aciertas, El mando repite la secuencia y añade un color nuevo al final.'],
+ ['Sin despistes','Si te equivocas, o tardas más de 5 segundos en pulsar, se acaba la partida. Tu mejor ronda queda guardada como récord.']]});
+const NOTES=[415.3,310,252,209];
+const sMode=S.seg($('sMode'),[{v:'clasico',l:'Clásico'},{v:'rapido',l:'Rápido'},{v:'inverso',l:'Inverso'}],S.store.get('simon','clasico'),v=>{S.store.set('simon',v);if(!playing)showBest()});
+const pads=[...document.querySelectorAll('.pad')],sim=$('sim');
+let seq=[],idx=0,playing=false,listening=false,to=null;
+const showBest=()=>{$('best').textContent=S.getRecord('simon-'+sMode.get())||0};
+const startBtn=()=>{$('ctr').innerHTML=`<button type="button" id="start">${S.IC.play}Empezar</button>`;$('start').onclick=start};
+showBest();startBtn();
+const speed=()=>{const r=seq.length,m=sMode.get();return m==='rapido'?Math.max(130,360-r*28):Math.max(210,500-r*16)};
+function flash(p,d){pads[p].classList.add('lit');S.sound('note',NOTES[p]);return S.wait(d).then(()=>pads[p].classList.remove('lit'))}
+async function start(){if(playing)return;playing=true;seq=[];$('round').textContent=0;$('ctr').innerHTML='<div><b id="rn">0</b><small>ronda</small></div>';await S.wait(350);next()}
+async function next(){seq.push(Math.random()*4|0);$('round').textContent=seq.length-1;$('rn').textContent=seq.length;listening=false;sim.classList.add('lock');
+ $('status').textContent='Mira y escucha…';await S.wait(500);const d=speed();for(const p of seq){await flash(p,d);await S.wait(d*.45)}
+ idx=0;listening=true;sim.classList.remove('lock');$('status').textContent=sMode.get()==='inverso'?'Ahora tú, ¡al revés!':'Ahora tú';arm()}
+function arm(){clearTimeout(to);to=setTimeout(()=>fail('¡Se acabó el tiempo!'),5000)}
+function press(p){if(!listening)return;const want=sMode.get()==='inverso'?seq[seq.length-1-idx]:seq[idx];
+ if(p!==want){pads[p].classList.add('lit');setTimeout(()=>pads[p].classList.remove('lit'),200);return fail('¡Color equivocado!')}
+ flash(p,220);idx++;arm();
+ if(idx===seq.length){listening=false;clearTimeout(to);sim.classList.add('lock');$('round').textContent=seq.length;$('status').textContent='¡Bien!';S.vibrate(10);setTimeout(next,700)}}
+function fail(msg){listening=false;playing=false;clearTimeout(to);sim.classList.add('lock');S.sound('error');S.vibrate([80,50,80]);
+ const sc=seq.length-1;const rec=S.record('simon-'+sMode.get(),sc,'high');S.stat('simon',rec.isNew&&sc>0?'win':'loss');showBest();$('status').textContent=msg;
+ setTimeout(()=>{startBtn();S.result({title:msg,big:'Ronda '+sc,sub:rec.isNew&&sc>0?'¡Nuevo récord en este modo!':'Récord: ronda '+rec.best,win:rec.isNew&&sc>0,lose:!(rec.isNew&&sc>0),again:start})},700)}
+pads.forEach(p=>p.addEventListener('pointerdown',e=>{e.preventDefault();press(+p.dataset.p)}));
+const K={q:0,w:1,a:2,s:3,1:0,2:1,3:2,4:3};
+document.addEventListener('keydown',e=>{if(document.querySelector('.modal'))return;const k=K[e.key.toLowerCase()];if(k!=null)press(k);else if((e.key==='Enter'||e.key===' ')&&!playing){e.preventDefault();start()}});
+}
+</script>
+</body>
+</html>

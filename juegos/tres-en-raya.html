@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tres en raya · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Tres en raya con tres variantes: clásico, fugaz con solo tres fichas por jugador y gigante con nueve tableros dentro de uno. Se juega contra la máquina en tres niveles o a dos jugadores en el mismo dispositivo, con marcador.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.wrap{position:relative;width:min(92vw,460px)}
+.tb{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:var(--line);padding:10px;border-radius:var(--r2)}
+.cell{aspect-ratio:1;border:0;border-radius:16px;background:var(--surface);cursor:pointer;display:grid;place-items:center;padding:0;transition:background .15s}
+.cell:hover:not(:disabled){background:var(--surface2)}
+.cell:disabled{cursor:default}
+.cell svg{width:78%;height:78%;overflow:visible}
+.mk{fill:none;stroke-width:12;stroke-linecap:round;stroke-dasharray:160;stroke-dashoffset:160;animation:ink .32s ease-out forwards}
+.mk.x{stroke:var(--p1)}.mk.o{stroke:var(--p2)}
+.mk.x2{animation-delay:.12s}
+@keyframes ink{to{stroke-dashoffset:0}}
+.cell.old svg{opacity:.32}
+.cell.win{background:var(--amber-soft)}
+.wl{position:absolute;inset:0;pointer-events:none}
+.wl line{stroke:var(--amber);stroke-width:9;stroke-linecap:round;stroke-dasharray:400;stroke-dashoffset:400;animation:ink .45s .1s forwards}
+/* Gigante */
+.ub{width:min(96vw,600px);display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--ink);padding:8px;border-radius:var(--r2)}
+.sb{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:5px;border-radius:12px;background:var(--surface2);transition:box-shadow .2s,opacity .2s}
+.sb .cell{border-radius:6px}
+.sb .cell svg{width:72%;height:72%}
+.sb .mk{stroke-width:15}
+.sb.act{box-shadow:0 0 0 4px var(--amber)}
+.sb.dim{opacity:.55}
+.sb .big{position:absolute;inset:0;display:grid;place-items:center;border-radius:12px;background:color-mix(in srgb,var(--surface) 72%,transparent)}
+.sb .big svg{width:84%;height:84%}
+.sb .big.d{font:700 22px var(--fd);color:var(--muted)}
+.think{display:inline-flex;gap:4px}
+.think i{width:7px;height:7px;border-radius:50%;background:currentColor;animation:bl 1s infinite}
+.think i:nth-child(2){animation-delay:.15s}.think i:nth-child(3){animation-delay:.3s}
+@keyframes bl{50%{opacity:.2}}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Variante</label><div id="sMode"></div></div>
+  <div class="row"><label class="t">Rival</label><div id="sRival"></div></div>
+  <div class="row" id="rowLvl"><label class="t">Nivel de la máquina</label><div id="sLvl"></div></div>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip" id="c1"><span class="dot" style="background:var(--p1)"></span><span id="n1">Tú</span> <b id="s1">0</b></span><span class="chip" id="cd">Empates <b id="sd">0</b></span><span class="chip" id="c2"><span class="dot" style="background:var(--p2)"></span><span id="n2">Máquina</span> <b id="s2">0</b></span></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div id="board"></div>
+  <div class="actions"><button class="btn" id="again" type="button">Nueva partida</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/online.js"></script>
+<script>
+{
+const S=Salon;
+S.init({id:'tres-en-raya',title:'Tres en raya',steps:[
+ ['Elige la variante','Clásico: el de siempre. Fugaz: cada jugador solo puede tener 3 fichas; al poner la cuarta desaparece la más antigua (se ve más clarita). Gigante: nueve tableros pequeños dentro de uno grande.'],
+ ['Elige rival y nivel','Contra la máquina (fácil, medio o difícil) o contra otra persona en el mismo dispositivo, por turnos.'],
+ ['Coloca tus fichas','Toca una casilla vacía. Tus fichas son las verdes (X) y las del rival, las rojas (O).'],
+ ['Haz tres en raya','Gana quien consigue tres fichas seguidas en horizontal, vertical o diagonal.'],
+ ['Reglas del gigante','La casilla que eliges dentro de un tablero pequeño decide en qué tablero tiene que jugar el rival (está marcado en amarillo). Si ese tablero ya está decidido, el rival puede jugar en cualquiera. Ganas un tablero pequeño haciendo tres en raya en él, y la partida haciendo tres en raya de tableros ganados.'],
+ ['Turnos alternos','En cada partida nueva empieza el otro jugador, para que sea justo. El marcador se mantiene hasta que cambies las opciones.']]});
+
+const L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const win3=(a,o=0)=>{for(const l of L){const v=a[o+l[0]];if(v&&v!=='D'&&v===a[o+l[1]]&&v===a[o+l[2]])return {p:v,l}}return null};
+const oth=p=>p==='X'?'O':'X';
+const MX='<svg viewBox="0 0 100 100"><path class="mk x" d="M26 26 74 74"/><path class="mk x x2" d="M74 26 26 74"/></svg>';
+const MO='<svg viewBox="0 0 100 100"><circle class="mk o" cx="50" cy="50" r="26"/></svg>';
+const mk=p=>p==='X'?MX:MO;
+const pref=S.store.get('ttt',{m:'clasico',r:'cpu',l:'2'});
+const sMode=S.seg(document.getElementById('sMode'),[{v:'clasico',l:'Clásico'},{v:'fugaz',l:'Fugaz',s:'3 fichas'},{v:'gigante',l:'Gigante',s:'9 tableros'}],pref.m);
+const sLvl=S.seg(document.getElementById('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);
+const rowLvl=document.getElementById('rowLvl');
+const sRival=S.seg(document.getElementById('sRival'),[{v:'cpu',l:'Contra la máquina'},{v:'2p',l:'2 jugadores'},{v:'online',l:'En línea'}],pref.r,v=>rowLvl.classList.toggle('hidden',v!=='cpu'));
+rowLvl.classList.toggle('hidden',pref.r!=='cpu');
+
+const $=id=>document.getElementById(id);
+let cfg,st,score,games,human,busy,over;
+const vs=()=>cfg.r==='cpu',on=()=>cfg&&cfg.r==='online';
+const name=p=>vs()?(p===human?'Tú':'Máquina'):on()?(p===human?'Tú':Online.nameOf(p==='X'?0:1)):(p==='X'?'Jugador 1':'Jugador 2');
+const OL={game:'tres-en-raya',min:2,max:2,onStart:info=>{cfg={m:info.opts.m||'clasico',r:'online',l:2};score={X:0,O:0,D:0};games=0;human=info.seat===0?'X':'O';
+ $('n1').textContent=human==='X'?'Tú':Online.nameOf(0);$('n2').textContent=human==='O'?'Tú':Online.nameOf(1);$('setup').classList.add('hidden');$('play').classList.remove('hidden');
+ Online.onState(s=>{st=s.st;games=s.games;over=false;busy=false;document.querySelectorAll('.modal').forEach(m=>m.remove());render(s.last);turn()});
+ if(info.host)newGame();else{$('board').innerHTML='';$('status').textContent='Esperando a que empiece la partida…'}}};
+Online.autoJoin(OL);
+
+$('go').onclick=()=>{cfg={m:sMode.get(),r:sRival.get(),l:+sLvl.get()};S.store.set('ttt',{m:cfg.m,r:cfg.r,l:String(cfg.l)});if(on()){Online.open({...OL,opts:{m:cfg.m}});return}score={X:0,O:0,D:0};games=0;human='X';
+ $('n1').textContent=vs()?'Tú':'Jugador 1';$('n2').textContent=vs()?'Máquina':'Jugador 2';
+ $('setup').classList.add('hidden');$('play').classList.remove('hidden');newGame()};
+$('opts').onclick=()=>{if(on())Online.leave();$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('again').onclick=()=>{if(!busy)newGame()};
+
+function newGame(){over=false;busy=false;
+ const first=games%2===0?'X':'O';games++;
+ if(cfg.m==='gigante')st={c:Array(81).fill(null),s:Array(9).fill(null),n:-1,t:first,w:null};
+ else st={b:Array(9).fill(null),q:{X:[],O:[]},t:first,w:null};
+ render();upd();turn();if(on())Online.send({st,games})}
+
+/* ---------- reglas ---------- */
+function playS(s,i){s.b[i]=s.t;if(cfg.m==='fugaz'){s.q[s.t].push(i);if(s.q[s.t].length>3)s.b[s.q[s.t].shift()]=null}
+ const w=win3(s.b);if(w)s.w=w.p;else if(cfg.m==='clasico'&&s.b.every(Boolean))s.w='D';s.t=oth(s.t)}
+function cloneS(s){return {b:s.b.slice(),q:{X:s.q.X.slice(),O:s.q.O.slice()},t:s.t,w:s.w}}
+function legalU(s){const bs=s.n>=0&&!s.s[s.n]?[s.n]:[0,1,2,3,4,5,6,7,8].filter(b=>!s.s[b]);const m=[];for(const b of bs)for(let i=0;i<9;i++)if(!s.c[b*9+i])m.push(b*9+i);return m}
+function playU(s,m){s.c[m]=s.t;const b=m/9|0,i=m%9;if(win3(s.c,b*9))s.s[b]=s.t;else{let f=true;for(let k=0;k<9;k++)if(!s.c[b*9+k]){f=false;break}if(f)s.s[b]='D'}
+ if(s.s[b]){const w=win3(s.s);if(w)s.w=s.t;else if(s.s.every(Boolean))s.w='D'}
+ s.n=s.s[i]?-1:i;s.t=oth(s.t)}
+const cloneU=s=>({c:s.c.slice(),s:s.s.slice(),n:s.n,t:s.t,w:s.w});
+
+/* ---------- IA ---------- */
+function negamax(s,d,a,b){if(s.w)return s.w==='D'?0:-(100+d);if(d===0)return 0;
+ let best=-1e9;for(let i=0;i<9;i++)if(!s.b[i]){const n=cloneS(s);playS(n,i);const v=-negamax(n,d-1,-b,-a);if(v>best)best=v;if(best>a)a=best;if(a>=b)break}return best===-1e9?0:best}
+function aiS(){const empt=[...Array(9).keys()].filter(i=>!st.b[i]);
+ const wins=empt.filter(i=>{const n=cloneS(st);playS(n,i);return n.w===st.t});
+ const blocks=empt.filter(i=>{const n=cloneS(st);n.t=oth(st.t);playS(n,i);return n.w===oth(st.t)});
+ if(cfg.l===1){if(wins.length&&Math.random()<.7)return wins[0];if(blocks.length&&Math.random()<.35)return blocks[0];return empt[Math.random()*empt.length|0]}
+ const depth=cfg.m==='clasico'?(cfg.l===3?9:2):(cfg.l===3?10:3);
+ if(cfg.l===2&&Math.random()<.2)return wins[0]??blocks[0]??empt[Math.random()*empt.length|0];
+ let best=-1e9,mv=[];for(const i of empt){const n=cloneS(st);playS(n,i);const v=-negamax(n,depth-1,-1e9,1e9)+(i===4?.3:0)+Math.random()*.1;if(v>best){best=v;mv=[i]}}
+ return mv[0]}
+function mcts(root,iters,ms){const t0=performance.now();const R={m:null,p:null,ch:[],un:legalU(root),w:0,n:0,pl:null};
+ for(let k=0;k<iters;k++){if((k&63)===0&&performance.now()-t0>ms)break;let node=R,s=cloneU(root);
+  while(!node.un.length&&node.ch.length){let bs=-1,bn=null;const ln=Math.log(node.n);for(const c of node.ch){const u=c.w/c.n+1.35*Math.sqrt(ln/c.n);if(u>bs){bs=u;bn=c}}node=bn;playU(s,node.m)}
+  if(node.un.length&&!s.w){const m=node.un.splice(Math.random()*node.un.length|0,1)[0];const pl=s.t;playU(s,m);const c={m,p:node,ch:[],un:s.w?[]:legalU(s),w:0,n:0,pl};node.ch.push(c);node=c}
+  while(!s.w){const lm=legalU(s);playU(s,lm[Math.random()*lm.length|0])}
+  while(node){node.n++;if(node.pl){if(s.w===node.pl)node.w+=1;else if(s.w==='D')node.w+=.5}node=node.p}}
+ return R.ch.sort((a,b)=>b.n-a.n)[0].m}
+function aiU(){const lm=legalU(st);for(const m of lm){const n=cloneU(st);playU(n,m);if(n.w===st.t)return m}
+ if(cfg.l===1)return Math.random()<.5?lm[Math.random()*lm.length|0]:mcts(st,60,200);
+ return cfg.l===2?mcts(st,700,450):mcts(st,40000,1300)}
+
+/* ---------- flujo ---------- */
+function turn(){if(st.w)return finish();upd();
+ if(vs()&&st.t!==human){busy=true;$('status').innerHTML=`La máquina está pensando <span class="think"><i></i><i></i><i></i></span>`;
+  setTimeout(()=>{const m=cfg.m==='gigante'?aiU():aiS();busy=false;move(m)},cfg.m==='gigante'&&cfg.l>1?60:420)}}
+function move(m){if(over)return;if(cfg.m==='gigante')playU(st,m);else playS(st,m);S.sound('move');S.vibrate(8);render(m);if(on())Online.send({st,games,last:m});turn()}
+function upd(){$('c1').classList.toggle('on',!st.w&&st.t==='X');$('c2').classList.toggle('on',!st.w&&st.t==='O');
+ $('s1').textContent=score.X;$('s2').textContent=score.O;$('sd').textContent=score.D;
+ if(!st.w&&!(vs()&&st.t!==human))$('status').textContent=vs()||on()&&st.t===human?'Te toca':'Turno de '+name(st.t)}
+function finish(){over=true;upd();score[st.w]++;upd();
+ const me=vs()||on();const res=st.w==='D'?'draw':(me?(st.w===human?'win':'loss'):'win');if(me)S.stat('tres-en-raya',res);
+ const tt=st.w==='D'?'Empate':me?(st.w===human?'¡Has ganado!':(vs()?'Gana la máquina':'Gana '+name(st.w))):'¡Gana '+name(st.w)+'!';$('status').textContent=tt;
+ setTimeout(()=>S.result({title:tt,big:`${score.X} – ${score.O}`,sub:`Empates: ${score.D}`,win:res==='win',lose:res==='loss',again:newGame,menu:()=>$('opts').click()}),cfg.m==='gigante'?700:900)}
+
+function render(last){const B=$('board');
+ const canPlay=!st.w&&!(vs()&&st.t!==human)&&!(on()&&st.t!==human);
+ if(cfg.m!=='gigante'){
+  const w=win3(st.b);const old=cfg.m==='fugaz'&&!st.w&&st.q[st.t].length===3?st.q[st.t][0]:-1;
+  B.innerHTML=`<div class="wrap"><div class="tb">${st.b.map((v,i)=>`<button class="cell${old===i?' old':''}${w&&w.l.includes(i)?' win':''}" data-i="${i}" aria-label="Casilla ${i+1}${v?', '+(v==='X'?'X':'O'):''}" ${v||!canPlay?'disabled':''}>${v?(i===last?mk(v):mk(v).replace(/class="mk/g,'style="animation:none;stroke-dashoffset:0" class="mk')):''}</button>`).join('')}</div>${w?`<svg class="wl" viewBox="0 0 300 300"><line x1="${(w.l[0]%3)*93+57}" y1="${(w.l[0]/3|0)*93+57}" x2="${(w.l[2]%3)*93+57}" y2="${(w.l[2]/3|0)*93+57}"/></svg>`:''}</div>`;
+ }else{
+  const act=st.w?[]:(st.n>=0&&!st.s[st.n]?[st.n]:[0,1,2,3,4,5,6,7,8].filter(b=>!st.s[b]));
+  B.innerHTML=`<div class="ub">${[...Array(9).keys()].map(b=>`<div class="sb${act.includes(b)&&act.length<9?' act':''}${!act.includes(b)&&!st.s[b]&&!st.w?' dim':''}">${[...Array(9).keys()].map(i=>{const m=b*9+i,v=st.c[m];return `<button class="cell" data-i="${m}" aria-label="Tablero ${b+1}, casilla ${i+1}" ${v||!canPlay||!act.includes(b)?'disabled':''}>${v?(m===last?mk(v):mk(v).replace(/class="mk/g,'style="animation:none;stroke-dashoffset:0" class="mk')):''}</button>`}).join('')}${st.s[b]?`<div class="big${st.s[b]==='D'?' d':''}">${st.s[b]==='D'?'Empate':mk(st.s[b])}</div>`:''}</div>`).join('')}</div>`;
+ }
+ B.querySelectorAll('.cell:not(:disabled)').forEach(c=>c.onclick=()=>{if(!busy&&!over)move(+c.dataset.i)});
+}
+}
+</script>
+</body>
+</html>

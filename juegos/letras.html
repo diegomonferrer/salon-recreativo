@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Letras al vuelo · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Letras al vuelo, juego de lenguaje: ordena las letras desordenadas para formar palabras de cinco letras en castellano antes de que se acabe el tiempo. Cada acierto suma segundos, se puede saltar una palabra y hay récord.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.slots,.pool{display:flex;gap:8px;justify-content:center}
+.slots span,.pool button{width:clamp(48px,14vw,66px);aspect-ratio:1;border-radius:14px;display:grid;place-items:center;font:700 clamp(26px,7vw,34px) var(--fd);text-transform:uppercase}
+.slots span{border:3px dashed var(--line);cursor:pointer}
+.slots span.f{border:0;background:#9a3412;color:#fff;box-shadow:inset 0 -5px 0 #0003}
+.slots.good span.f{background:var(--teal)}.slots.bad{animation:sh .35s}
+@keyframes sh{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.pool button{border:0;background:var(--surface);color:var(--ink);box-shadow:inset 0 -5px 0 var(--line),0 2px 6px #0002;cursor:pointer;transition:transform .12s}
+.pool button:active{transform:scale(.92)}
+.pool button.used{visibility:hidden}
+.tbar{width:min(94vw,420px);height:12px;border-radius:6px;background:var(--surface2);overflow:hidden}
+.tbar i{display:block;height:100%;background:var(--amber);width:100%}
+.ov{display:grid;gap:12px;justify-items:center;text-align:center}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Letras al vuelo</h2>
+  <p style="margin:0;color:var(--muted)">Ordena las letras y forma la palabra. Cada acierto te da más tiempo.</p>
+  <p id="recs" style="margin:0;color:var(--muted);font-size:14px"></p>
+  <button class="btn primary big" id="go" type="button">Empezar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip">Palabras <b id="score">0</b></span><span class="chip">Tiempo <b id="time">60</b></span><span class="chip">Récord <b id="best">0</b></span></div>
+  <div class="tbar"><i id="tb"></i></div>
+  <div class="status" id="status" aria-live="polite">Forma una palabra de 5 letras</div>
+  <div class="slots" id="slots"></div>
+  <div class="pool" id="pool"></div>
+  <div class="actions"><button class="btn" id="clear" type="button">Borrar</button><button class="btn" id="skip" type="button">Saltar (−5 s)</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'letras',title:'Letras al vuelo',steps:[
+ ['Letras desordenadas','Aparecen 5 letras mezcladas. Con todas ellas se puede formar una palabra en castellano.'],
+ ['Forma la palabra','Toca las letras en orden para colocarlas en las casillas de arriba (o escríbelas con el teclado). Toca una casilla para devolver su letra.'],
+ ['Si aciertas','La palabra se pone verde, sumas un acierto y ganas 4 segundos. Vale cualquier palabra de la lista que use esas mismas letras.'],
+ ['Si te atascas','«Saltar» te enseña la palabra y pasa a otra, pero te quita 5 segundos.'],
+ ['Contra el reloj','Empiezas con 60 segundos. ¡Forma todas las palabras que puedas!']]});
+const W=('abeja abril acero actor adios agudo aguja ahora aldea alero aleta algas altar amigo ancho anden angel antes apodo arbol arena aroma arroz asado atlas audaz avena aviso axila ayuda bahia balon banco banda barco barro baile bello besar bicho bingo blusa bolsa bomba borde botas brazo breve brisa broma bruja bueno burro busto cabra cacao caida cajas calle calma calor campo canal canoa canto caoba capaz carne carro carta casco causa cazar cebra cedro cejas celda cenar cerdo cerca cesta chico chile ciclo cielo cifra cinco circo cisne clase clavo clima cobre coche cofre colmo color comer conde coral corto costa crema crudo cruce cubos cueva curso curva dados danza datos deber dedos delta diana dicha dieta digno disco doble dolor donde dosis drama ducha dulce dunas duque elfos enano enero error espia etapa euros exito extra falda falso fango farol fecha feliz feria fibra ficha fiera filas final firma flaco flota fluir focas fondo forma frase freno fresa fruta fuego funda gafas gallo gamba ganso garra gasto gatos gemas genio gente globo golpe gordo gorra gotas grado grano grasa grave grito grupo guapo guiño gusto haber habla hacer hadas hielo higos hilos himno hogar hojas hongo horno hotel huevo humor ideal idolo igual jabon jamon jarra jaula joven joyas juego jugar julio junio junto jurar kayak labio lados lagos lapiz largo latas lavar lazos leche lejos lento leona letra libro licor lider limon linea lindo listo litro llama llave lleno lobos local lucha luces lugar lunes madre magia malla mamut manga mango manos manta mapas marco marea mares marzo mayor medio mejor melon menta mente mesas metal metro miedo mimos mirar mitad monte moral mosca motor mover mucho mudar mujer mundo museo musgo mutuo nadar naipe nariz natal naves necio negro nieto nieve ninja nivel noble noche norte notas novia nubes nuevo nueve oasis obras ocaso oeste ojala olivo ollas ondas opera orden oreja orcas oruga otoño ovalo oveja padre pagar palco palma palos panda panel papel parar pared parte pasos pasta patio patos pausa pavos pecho pedal peine pelea perla perro pesca piano picos pieza pinta pinza pista pizza placa plano plata plato playa plaza plomo pluma pobre poder poema poeta pollo polvo poner prado prima primo prisa prosa pulpo punta punto queso radio rampa ranas rango rasgo ratas rayos razon regla reina reloj remar remos renta resto retos reyes rezar rigor rimas risas ritmo robot rocas rodar rodeo rombo ronda rosal rubio rueda ruido rumbo rumor rural sabio sabor sacos salsa salto salud salvo sauce secar sello selva senda señal señor sepia siglo signo silla sitio sobre socio sofas solar soles sonar sopas sordo suave subir sucio sudor suelo sueño suero sumar surco tabla tacos talla tallo tapas tarde tarea tarta tazas techo tecla tejer telas temas temor tenis terco texto tigre timon tinta tirar tocar todos tomar tonto toros torre torta total traje trama tramo trapo trazo tribu trigo trono tropa trozo truco tubos tumba turno union untar vacas vagon valle valor vapor vasos vejez velas veloz venta verde verso viaje vicio video viejo vigor villa vinos viola virus visor vista viuda vivir volar votar vuelo yates yegua yemas yerno yogur zanja zarpa zonas zorro').split(' ');const sig=w=>[...w].sort().join('');const BY={};W.forEach(w=>(BY[sig(w)]=BY[sig(w)]||[]).push(w));
+const rec=()=>S.getRecord('mente-letras')||0;$('recs').textContent=rec()?`Tu récord: ${rec()} palabras`:'';
+let target,letters,picked,score,tLeft,run,lastT,used;
+$('go').onclick=()=>{$('setup').classList.add('hidden');$('play').classList.remove('hidden');score=0;tLeft=60;used=new Set();run=true;lastT=performance.now();next();loop()};
+function next(){do{target=W[Math.random()*W.length|0]}while(used.has(target));used.add(target);do{letters=S.shuffle([...target])}while(letters.join('')===target);picked=[];render()}
+function render(){$('slots').className='slots';$('slots').innerHTML=Array.from({length:5},(_,i)=>`<span class="${picked[i]!=null?'f':''}" data-i="${i}">${picked[i]!=null?letters[picked[i]]:''}</span>`).join('');
+ $('slots').querySelectorAll('span').forEach(s=>s.onclick=()=>{const i=+s.dataset.i;if(picked[i]==null)return;picked.splice(i,1);S.sound('tap');render()});
+ $('pool').innerHTML=letters.map((l,i)=>`<button type="button" class="${picked.includes(i)?'used':''}" data-i="${i}">${l}</button>`).join('');
+ $('pool').querySelectorAll('button').forEach(b=>b.onclick=()=>add(+b.dataset.i));hud()}
+function add(i){if(!run||picked.includes(i)||picked.length>=5)return;picked.push(i);S.sound('tap');render();if(picked.length===5)check()}
+function check(){const w=picked.map(i=>letters[i]).join('');if(W.includes(w)&&sig(w)===sig(target)){score++;tLeft+=4;S.sound('pop');S.vibrate(12);$('slots').classList.add('good');$('status').textContent='¡'+w.toUpperCase()+'!';run&&setTimeout(()=>{if(run)next()},450)}
+ else{S.sound('error');$('slots').classList.add('bad');setTimeout(()=>{picked=[];render()},380)}}
+$('clear').onclick=()=>{picked=[];render()};
+$('skip').onclick=()=>{if(!run)return;tLeft-=5;$('status').textContent='Era: '+(BY[sig(target)]||[target]).join(', ').toUpperCase();S.sound('flip');next()};
+function hud(){$('score').textContent=score;$('time').textContent=Math.max(0,Math.ceil(tLeft));$('best').textContent=Math.max(rec(),score)}
+function loop(t){if(!run)return;const now=performance.now();tLeft-=(now-lastT)/1000;lastT=now;$('tb').style.width=Math.max(0,Math.min(100,tLeft/60*100))+'%';$('time').textContent=Math.max(0,Math.ceil(tLeft));if(tLeft<=0)return end();requestAnimationFrame(loop)}
+function end(){run=false;const r=S.record('mente-letras',score,'high');S.stat('letras',r.isNew?'win':'loss');S.result({title:'¡Tiempo!',big:score+' palabras',sub:`La última era «${target.toUpperCase()}» · `+(r.isNew?'¡nuevo récord!':'récord: '+r.best),win:r.isNew,again:()=>$('go').click(),menu:()=>{$('play').classList.add('hidden');$('setup').classList.remove('hidden')}})}
+document.addEventListener('keydown',e=>{if(!run||document.querySelector('.modal'))return;if(e.key==='Backspace'){picked.pop();render();return}const k=e.key.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');const k2=e.key.toLowerCase()==='ñ'?'ñ':k;const i=letters.findIndex((l,j)=>l===k2&&!picked.includes(j));if(i>=0)add(i)});
+}
+</script>
+</body>
+</html>

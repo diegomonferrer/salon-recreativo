@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Siete y media · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Siete y media con baraja española: pide cartas para acercarte a siete y media sin pasarte y gana a la banca. Apuestas con fichas, las figuras valen medio punto, la siete y media con dos cartas paga doble y la banca juega en tres niveles.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.tbl{width:min(96vw,760px);background:radial-gradient(ellipse at 50% 40%,#15803d,#14532d 80%);border-radius:28px;padding:16px;display:grid;gap:14px;box-shadow:inset 0 0 0 6px #713f12,var(--shadow);color:#ecfdf5}
+.zone{display:grid;gap:8px;justify-items:center}
+.zone h3{font-size:17px;display:flex;gap:10px;align-items:center}
+.zone h3 b{background:#0006;padding:3px 12px;border-radius:999px;font-size:16px}
+.hand{display:flex;justify-content:center;min-height:calc(min(22vw,100px)*1.5)}
+.hand .cw{width:min(22vw,100px);margin-left:calc(min(22vw,100px)*-.38);animation:deal .35s both}
+.hand .cw:first-child{margin-left:0}
+.hand .cw svg{width:100%;display:block;filter:drop-shadow(0 3px 5px #0006)}
+@keyframes deal{from{transform:translateY(-40px) rotate(-8deg);opacity:0}}
+.mid{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap}
+.chipbet{width:58px;height:58px;border-radius:50%;border:4px dashed #fff;display:grid;place-items:center;font:700 17px var(--fd);color:#fff;cursor:pointer;box-shadow:0 4px 8px #0006}
+.chipbet.on{outline:4px solid #fde68a;outline-offset:2px}
+.msg{font:700 20px var(--fd);text-align:center;min-height:28px}
+</style>
+</head>
+<body>
+<main class="game">
+ <div class="hud"><span class="chip">Fichas <b id="bank">100</b></span><span class="chip">Récord <b id="best">100</b></span><span class="chip" id="lvlChip"></span></div>
+ <div class="tbl">
+  <div class="zone"><h3>Banca <b id="tB">0</b></h3><div class="hand" id="hB"></div></div>
+  <div class="msg" id="msg">Elige tu apuesta y reparte</div>
+  <div class="zone"><div class="hand" id="hP"></div><h3>Tú <b id="tP">0</b></h3></div>
+ </div>
+ <div class="mid" id="bets"></div>
+ <div class="actions" id="acts"></div>
+ <div class="actions"><button class="btn" id="lvl" type="button">Cambiar nivel de la banca</button><button class="btn" id="reset" type="button">Empezar de cero (100 fichas)</button></div>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/cartas.js"></script>
+<script>
+{
+const S=Salon,C=Cartas,$=id=>document.getElementById(id);
+S.init({id:'siete-y-media',title:'Siete y media',steps:[
+ ['El objetivo','Sumar siete y media o acercarte lo más posible sin pasarte, y quedar por encima de la banca (la máquina).'],
+ ['Lo que vale cada carta','Del as (1) al 7, lo que marcan. Las figuras (sota, caballo y rey) valen medio punto.'],
+ ['Apuesta y reparte','Elige una ficha de apuesta (5, 10, 25 o todo) y pulsa «Repartir». Recibes una carta.'],
+ ['Pide o plántate','«Pedir carta» suma otra carta. Si pasas de siete y media, pierdes la apuesta. «Plantarme» te deja con lo que tienes y juega la banca.'],
+ ['La banca','Pide cartas según su nivel. Si te pasa o empata contigo, gana ella. Si se pasa, ganas tú.'],
+ ['Premios','Si ganas, cobras lo apostado. Con siete y media exacta en dos cartas (un 7 y una figura), cobras el doble. Tu récord es el máximo de fichas que llegues a tener.']]});
+const val=c=>c.r>=10?.5:c.r;const fmt=v=>{const e=Math.floor(v);return v%1?(e?e+' y media':'media'):String(e)};
+let bank=Math.max(0,S.store.get('sym-bank',100))||100,bet=10,deck,P=[],B=[],phase='bet',lvl=S.store.get('sym-lvl',2);
+const LV={1:'Banca fácil',2:'Banca normal',3:'Banca experta'};
+function hud(){$('bank').textContent=bank;$('best').textContent=Math.max(S.getRecord('sieteymedia')||100,bank);$('lvlChip').textContent=LV[lvl]}
+$('lvl').onclick=()=>{lvl=lvl%3+1;S.store.set('sym-lvl',lvl);S.toast(LV[lvl]);hud()};
+$('reset').onclick=()=>{if(phase==='play'||phase==='bank')return;bank=100;S.store.set('sym-bank',bank);hud();bets()};
+const tot=h=>h.reduce((a,c)=>a+val(c),0);
+const show=(id,h,hide)=>{$(id).innerHTML=h.map((c,i)=>`<div class="cw" style="animation-delay:${i===h.length-1?0:0}s">${hide&&i===0?C.back():C.es(c.r,c.s)}</div>`).join('')};
+function bets(){phase='bet';const opts=[5,10,25,'Todo'].filter(v=>v==='Todo'||v<=bank);if(!opts.includes(bet)&&bet!=='Todo')bet=opts[0];
+ $('bets').innerHTML=opts.map(v=>`<button type="button" class="chipbet${v===bet?' on':''}" style="background:${{5:'#3b82f6',10:'#f43f5e',25:'#16a34a','Todo':'#7c3aed'}[v]}" data-v="${v}">${v}</button>`).join('');
+ $('bets').querySelectorAll('button').forEach(b=>b.onclick=()=>{bet=b.dataset.v==='Todo'?'Todo':+b.dataset.v;S.sound('tap');bets()});
+ $('acts').innerHTML=`<button class="btn primary big" type="button" id="dealB">Repartir</button>`;$('dealB').onclick=start;$('bets').classList.remove('hidden')}
+function start(){if(bank<=0)return;deck=S.shuffle(C.baraja());P=[deck.pop()];B=[];phase='play';$('bets').classList.add('hidden');S.sound('flip');render();$('msg').textContent=`Apuesta: ${amt()} fichas`;
+ $('acts').innerHTML=`<button class="btn big" type="button" id="hit">Pedir carta</button><button class="btn primary big" type="button" id="stand">Plantarme</button>`;$('hit').onclick=hit;$('stand').onclick=stand}
+const amt=()=>bet==='Todo'?bank:Math.min(bet,bank);
+function render(){show('hP',P);show('hB',B);$('tP').textContent=fmt(tot(P));$('tB').textContent=fmt(tot(B));hud()}
+function hit(){if(phase!=='play')return;P.push(deck.pop());S.sound('flip');render();if(tot(P)>7.5){$('msg').textContent='¡Te has pasado!';end(-1)}else if(tot(P)===7.5){S.toast('¡Siete y media!');stand()}}
+async function stand(){if(phase!=='play')return;phase='bank';$('acts').innerHTML='';const p=tot(P);$('msg').textContent='Juega la banca…';
+ const stop=()=>{const b=tot(B);if(b>=7.5)return true;if(lvl===1)return b>=5.5;if(lvl===2)return b>=6||b>p;return b>=p};
+ B.push(deck.pop());render();S.sound('flip');await S.wait(700);while(!stop()&&tot(B)<=7.5){B.push(deck.pop());render();S.sound('flip');await S.wait(700)}
+ const b=tot(B);if(b>7.5){$('msg').textContent='¡La banca se pasa!';end(1)}else if(b>=p){$('msg').textContent=b===p?'Empate: gana la banca':'Gana la banca';end(-1)}else{$('msg').textContent='¡Ganas a la banca!';end(1)}}
+function end(r){phase='end';const a=amt();const exact=r>0&&P.length===2&&tot(P)===7.5;const w=r>0?(exact?2*a:a):-a;bank+=w;S.store.set('sym-bank',bank);if(r>0){S.record('sieteymedia',bank,'high');S.sound('win');if(exact){S.confetti();S.toast('¡Siete y media exacta! Cobras el doble',1800)}}else S.sound('lose');
+ S.stat('siete-y-media',r>0?'win':'loss');render();$('msg').textContent+=` · ${w>0?'+':''}${w} fichas`;
+ if(bank<=0){setTimeout(()=>S.result({title:'Sin fichas',big:'La banca gana',sub:'Tu récord: '+(S.getRecord('sieteymedia')||100)+' fichas',lose:true,again:()=>{bank=100;S.store.set('sym-bank',bank);P=[];B=[];render();bets()}}),900);return}
+ $('acts').innerHTML=`<button class="btn primary big" type="button" id="nx">Otra mano</button>`;$('nx').onclick=()=>{P=[];B=[];render();$('msg').textContent='Elige tu apuesta y reparte';bets()}}
+hud();render();bets();
+}
+</script>
+</body>
+</html>

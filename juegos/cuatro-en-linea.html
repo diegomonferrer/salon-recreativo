@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cuatro en línea · El Salón Recreativo de las Monfe</title>
+<meta name="claude:search" content="Cuatro en línea en un tablero vertical de 7 columnas: deja caer fichas y alinea cuatro. Incluye la variante con extracción, en la que puedes sacar tu ficha de la fila de abajo. Contra la máquina en tres niveles o a dos jugadores.">
+<link rel="stylesheet" href="../assets/salon.css">
+<style>
+.c4{width:min(94vw,560px);user-select:none}
+.tops,.pops{display:grid;grid-template-columns:repeat(7,1fr);gap:0;padding:0 10px}
+.tops button{height:46px;border:0;background:transparent;cursor:pointer;display:grid;place-items:center;padding:0}
+.ghost{width:70%;aspect-ratio:1;border-radius:50%;opacity:0;transition:opacity .15s}
+.tops button:hover .ghost,.tops button:focus-visible .ghost{opacity:.55}
+.brd{position:relative;display:grid;grid-template-columns:repeat(7,1fr);gap:0;background:#0f766e;padding:10px;border-radius:24px;box-shadow:inset 0 -8px 0 #0b5e58,var(--shadow);overflow:hidden}
+.col{display:grid;grid-template-rows:repeat(6,1fr);cursor:pointer;border-radius:14px}
+.col:hover{background:#ffffff14}
+.hole{aspect-ratio:1;display:grid;place-items:center;position:relative}
+.hole::before{content:"";position:absolute;inset:9%;border-radius:50%;background:light-dark(#d9f3ef,#06201f);box-shadow:inset 0 4px 6px #0005}
+.disc{position:relative;width:82%;aspect-ratio:1;border-radius:50%;z-index:1;box-shadow:inset 0 -5px 0 #0003,inset 0 3px 0 #fff4}
+.disc::after{content:"";position:absolute;inset:22%;border-radius:50%;border:3px solid #ffffff38}
+.X{background:#f59e0b}.O{background:#f43f5e}
+.disc.fall{animation:fall var(--t) cubic-bezier(.4,0,.9,.6)}
+@keyframes fall{from{transform:translateY(calc(var(--d) * -112%))}}
+.disc.win{animation:glow .8s infinite alternate}
+@keyframes glow{to{box-shadow:0 0 0 5px #fff,0 0 22px 6px #fff8}}
+.pops{margin-top:8px}
+.pops button{margin:0 3px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font:600 12px var(--fb);cursor:pointer;color:var(--ink);visibility:hidden}
+.pops button.ok{visibility:visible}
+.pops button:hover{background:var(--surface2)}
+.dot.X{background:#f59e0b}.dot.O{background:#f43f5e}
+</style>
+</head>
+<body>
+<main class="game">
+ <section class="setup" id="setup">
+  <h2 style="font-size:30px">Prepara la partida</h2>
+  <div class="row"><label class="t">Variante</label><div id="sMode"></div></div>
+  <div class="row"><label class="t">Rival</label><div id="sRival"></div></div>
+  <div class="row" id="rowLvl"><label class="t">Nivel de la máquina</label><div id="sLvl"></div></div>
+  <button class="btn primary big" id="go" type="button">Empezar a jugar</button>
+ </section>
+ <section id="play" class="hidden" style="display:contents">
+  <div class="hud"><span class="chip" id="c1"><span class="dot X"></span><span id="n1">Tú</span> <b id="s1">0</b></span><span class="chip">Empates <b id="sd">0</b></span><span class="chip" id="c2"><span class="dot O"></span><span id="n2">Máquina</span> <b id="s2">0</b></span></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="c4"><div class="tops" id="tops"></div><div class="brd" id="brd"></div><div class="pops" id="pops"></div></div>
+  <div class="actions"><button class="btn" id="again" type="button">Nueva partida</button><button class="btn" id="opts" type="button">Cambiar opciones</button></div>
+ </section>
+</main>
+<script src="../assets/salon.js"></script>
+<script src="../assets/online.js"></script>
+<script>
+{
+const S=Salon,$=id=>document.getElementById(id);
+S.init({id:'conecta-4',title:'Cuatro en línea',steps:[
+ ['Elige variante y rival','Clásico o con extracción; contra la máquina (fácil, medio o difícil) o a dos jugadores en el mismo dispositivo.'],
+ ['Deja caer una ficha','Toca cualquier punto de una columna (o la flecha de encima). La ficha cae hasta el hueco libre más bajo. Tus fichas son las amarillas.'],
+ ['Conecta cuatro','Gana quien alinea cuatro fichas suyas seguidas en horizontal, vertical o diagonal. Las ganadoras brillan.'],
+ ['Variante con extracción','En tu turno, en vez de soltar ficha puedes sacar una de las tuyas de la fila de abajo con el botón «Sacar» de esa columna. Todo lo de encima baja un hueco. Si al sacar se forman cuatro de los dos colores, gana quien ha sacado.'],
+ ['Empates','En el clásico hay empate si se llena el tablero. Con extracción, si se llegan a 120 jugadas sin ganador.']]});
+
+const W=7,H=6;
+const pref=S.store.get('c4',{m:'clasico',r:'cpu',l:'2'});
+const sMode=S.seg($('sMode'),[{v:'clasico',l:'Clásico'},{v:'pop',l:'Con extracción',s:'puedes sacar fichas'}],pref.m);
+const sLvl=S.seg($('sLvl'),[{v:'1',l:'Fácil'},{v:'2',l:'Medio'},{v:'3',l:'Difícil'}],pref.l);
+const sRival=S.seg($('sRival'),[{v:'cpu',l:'Contra la máquina'},{v:'2p',l:'2 jugadores'},{v:'online',l:'En línea'}],pref.r,v=>$('rowLvl').classList.toggle('hidden',v!=='cpu'));
+$('rowLvl').classList.toggle('hidden',pref.r!=='cpu');
+let cfg,st,score,games,busy,over;let human='X';
+const vs=()=>cfg.r==='cpu',oth=p=>p==='X'?'O':'X';
+const on=()=>cfg&&cfg.r==='online';
+const name=p=>vs()?(p===human?'Tú':'Máquina'):on()?(p===human?'Tú':Online.nameOf(p==='X'?0:1)):(p==='X'?'Jugador 1':'Jugador 2');
+const OL={game:'cuatro-en-linea',min:2,max:2,onStart:info=>{cfg={m:info.opts.m||'clasico',r:'online',l:2};score={X:0,O:0,D:0};games=0;human=info.seat===0?'X':'O';
+ $('n1').textContent=human==='X'?'Tú':Online.nameOf(0);$('n2').textContent=human==='O'?'Tú':Online.nameOf(1);$('setup').classList.add('hidden');$('play').classList.remove('hidden');
+ Online.onState(s=>{const prev=st;st=s.st;games=s.games;over=false;busy=false;document.querySelectorAll('.modal').forEach(m=>m.remove());if(s.last){S.sound(s.last.t==='d'?'drop':'pop')}render(s.last,s.ph);turn()});
+ if(info.host)newGame();else{$('status').textContent='Esperando a que empiece la partida…'}}};
+Online.autoJoin(OL);
+
+$('go').onclick=()=>{cfg={m:sMode.get(),r:sRival.get(),l:+sLvl.get()};S.store.set('c4',{m:cfg.m,r:cfg.r,l:String(cfg.l)});human='X';if(on()){Online.open({...OL,opts:{m:cfg.m}});return}score={X:0,O:0,D:0};games=0;
+ $('n1').textContent=vs()?'Tú':'Jugador 1';$('n2').textContent=vs()?'Máquina':'Jugador 2';$('setup').classList.add('hidden');$('play').classList.remove('hidden');newGame()};
+$('opts').onclick=()=>{if(on())Online.leave();$('play').classList.add('hidden');$('setup').classList.remove('hidden')};
+$('again').onclick=()=>{if(!busy)newGame()};
+
+/* tablero: b[c*H+r], r=0 abajo */
+const LINES=[];for(let c=0;c<W;c++)for(let r=0;r<H;r++)for(const [dc,dr] of [[1,0],[0,1],[1,1],[1,-1]]){const ec=c+3*dc,er=r+3*dr;if(ec<W&&er>=0&&er<H)LINES.push([0,1,2,3].map(k=>(c+k*dc)*H+r+k*dr))}
+const four=(b,p)=>{for(const l of LINES)if(b[l[0]]===p&&b[l[1]]===p&&b[l[2]]===p&&b[l[3]]===p)return l;return null};
+const height=(b,c)=>{let r=0;while(r<H&&b[c*H+r])r++;return r};
+function legal(s){const m=[];for(const c of [3,2,4,1,5,0,6])if(height(s.b,c)<H)m.push({t:'d',c});if(cfg.m==='pop')for(const c of [3,2,4,1,5,0,6])if(s.b[c*H]===s.t)m.push({t:'p',c});return m}
+function play(s,m){const p=s.t;if(m.t==='d')s.b[m.c*H+height(s.b,m.c)]=p;else{for(let r=0;r<H-1;r++)s.b[m.c*H+r]=s.b[m.c*H+r+1];s.b[m.c*H+H-1]=null}
+ s.n++;const a=four(s.b,p),o=m.t==='p'?four(s.b,oth(p)):null;
+ if(a){s.w=p;s.line=a}else if(o){s.w=oth(p);s.line=o}else{s.t=oth(p);if(!legal(s).length||(cfg.m==='pop'&&s.n>=120))s.w='D'}
+ if(!s.w)s.t=s.t;else s.t=oth(p)}
+const clone=s=>({b:s.b.slice(),t:s.t,w:s.w,n:s.n});
+
+/* IA */
+function evalB(b,p){let sc=0;const o=oth(p);for(let r=0;r<H;r++){if(b[3*H+r]===p)sc+=3;else if(b[3*H+r]===o)sc-=3}
+ for(const l of LINES){let a=0,e=0,z=0;for(const i of l){const v=b[i];if(v===p)a++;else if(v===o)e++;else z++}
+  if(e===0){if(a===3)sc+=6;else if(a===2)sc+=2}else if(a===0){if(e===3)sc-=8;else if(e===2)sc-=2}}return sc}
+function nega(s,d,al,be){if(s.w)return s.w==='D'?0:(s.w===s.t?1:-1)*(1000+d);if(d===0)return evalB(s.b,s.t);
+ let best=-1e9;for(const m of legal(s)){const n=clone(s);play(n,m);const v=-nega(n,d-1,-be,-al);if(v>best)best=v;if(v>al)al=v;if(al>=be)break}return best}
+function ai(){const ms=legal(st);
+ for(const m of ms){const n=clone(st);play(n,m);if(n.w===st.t)return m}
+ if(cfg.l===1&&Math.random()<.45)return ms[Math.random()*ms.length|0];
+ const d=cfg.l===1?2:cfg.l===2?4:(cfg.m==='pop'?5:7);
+ let best=-1e9,bm=ms[0];for(const m of ms){const n=clone(st);play(n,m);const v=-nega(n,d-1,-1e9,1e9)+Math.random()*(cfg.l===3?.5:3);if(v>best){best=v;bm=m}}return bm}
+
+function newGame(){over=false;busy=false;st={b:Array(W*H).fill(null),t:games%2===0?'X':'O',w:null,n:0};games++;render();turn();if(on())Online.send({st,games})}
+function turn(){upd();if(st.w)return finish();
+ if(vs()&&st.t!==human){busy=true;render();$('status').textContent='La máquina está pensando…';setTimeout(()=>{const m=ai();busy=false;doMove(m)},450)}}
+function doMove(m){if(over||busy&&!(vs()&&st.t!==human))return;if(m.t==='d'&&height(st.b,m.c)>=H)return;
+ const prevH=m.t==='d'?height(st.b,m.c):0;play(st,m);
+ if(m.t==='d'){S.sound('drop');S.vibrate(12)}else{S.sound('pop');S.vibrate([8,30,8])}
+ render(m,prevH);if(on())Online.send({st,games,last:m,ph:prevH});turn()}
+function upd(){$('c1').classList.toggle('on',!st.w&&st.t==='X');$('c2').classList.toggle('on',!st.w&&st.t==='O');$('s1').textContent=score.X;$('s2').textContent=score.O;$('sd').textContent=score.D;
+ if(!st.w&&!(vs()&&st.t!==human))$('status').textContent=vs()||on()&&st.t===human?'Te toca':'Turno de '+name(st.t)}
+function finish(){over=true;score[st.w]++;upd();const me=vs()||on();const res=st.w==='D'?'draw':me?(st.w===human?'win':'loss'):'win';if(me)S.stat('conecta-4',res);
+ $('status').textContent=st.w==='D'?'Empate':me?(st.w===human?'¡Has ganado!':(vs()?'Gana la máquina':'Gana '+name(st.w))):'¡Gana '+name(st.w)+'!';render();
+ setTimeout(()=>S.result({title:$('status').textContent,big:`${score.X} – ${score.O}`,sub:`Empates: ${score.D}`,win:res==='win',lose:res==='loss',again:newGame,menu:()=>$('opts').click()}),1100)}
+
+function render(last,ph){const can=!st.w&&!(vs()&&st.t!==human)&&!(on()&&st.t!==human);const wl=st.w&&st.w!=='D'?four(st.b,st.w)||[]:[];
+ $('tops').innerHTML=[...Array(W).keys()].map(c=>`<button type="button" data-c="${c}" aria-label="Soltar en la columna ${c+1}" ${can&&height(st.b,c)<H?'':'disabled'}><span class="ghost ${st.t}"></span></button>`).join('');
+ $('brd').innerHTML=[...Array(W).keys()].map(c=>`<div class="col" data-c="${c}">${[...Array(H).keys()].reverse().map(r=>{const v=st.b[c*H+r];let cls='';let sty='';
+   if(v&&last&&last.c===c){if(last.t==='d'&&r===ph){cls=' fall';sty=`--d:${H-r};--t:${.12+.06*(H-r)}s`}else if(last.t==='p'){cls=' fall';sty='--d:1;--t:.18s'}}
+   return `<div class="hole">${v?`<div class="disc ${v}${cls}${wl.includes(c*H+r)?' win':''}" style="${sty}"></div>`:''}</div>`}).join('')}</div>`).join('');
+ $('pops').classList.toggle('hidden',cfg.m!=='pop');$('pops').innerHTML=[...Array(W).keys()].map(c=>`<button type="button" data-c="${c}" class="${cfg.m==='pop'&&can&&st.b[c*H]===st.t?'ok':''}">Sacar</button>`).join('');
+ if(!can)return;
+ $('tops').querySelectorAll('button').forEach(b=>b.onclick=()=>doMove({t:'d',c:+b.dataset.c}));
+ $('brd').querySelectorAll('.col').forEach(b=>b.onclick=()=>doMove({t:'d',c:+b.dataset.c}));
+ $('pops').querySelectorAll('button.ok').forEach(b=>b.onclick=()=>doMove({t:'p',c:+b.dataset.c}))}
+document.addEventListener('keydown',e=>{if(!st||$('play').classList.contains('hidden'))return;const n=+e.key;if(n>=1&&n<=7&&!st.w&&!(vs()&&st.t!==human)&&!(on()&&st.t!==human))doMove({t:'d',c:n-1})});
+}
+</script>
+</body>
+</html>
